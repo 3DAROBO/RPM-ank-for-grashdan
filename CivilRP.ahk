@@ -5,14 +5,14 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
+appVersion := "4.0.0"
 dataDir := A_AppData "\CivilRP"
 dataFile := dataDir "\scenes.tsv"
 prefsFile := dataDir "\preferences.tsv"
-keyNames := [""]
-Loop 12
-    keyNames.Push("F" . A_Index)
-Loop 9
-    keyNames.Push("^!" . A_Index)
+intervals := [800, 1500, 2500]
+modifiers := Map("^", "Ctrl", "!", "Alt", "+", "Shift", "#", "Win")
+captureOpen := false
+draftKey := ""
 
 scenes := []
 registered := []
@@ -35,7 +35,7 @@ try {
     ExitApp()
 }
 
-app := Gui(, "Отыгровки гражданина")
+app := Gui(, "Отыгровки гражданина — v" . appVersion)
 app.BackColor := "F2F5FA"
 app.MarginX := 24
 app.MarginY := 20
@@ -59,9 +59,8 @@ SendMessage(0x445, 0, 1, bodyEdit.Hwnd)  ; EM_SETEVENTMASK, ENM_CHANGE
 app.SetFont("s9 norm c455B70")
 app.AddText("x276 y+5 w516 h34", "Поставь курсор на строку и нажми «В чат / Авто», чтобы переключить её режим.")
 markBtn := app.AddButton("x276 y+1 w158 h30", "В чат / Авто")
-app.AddText("x450 yp+7 w162 h24", "[в чат] — отправишь сам")
-app.AddText("x620 yp w50 h24", "Бинд")
-sceneKey := app.AddDropDownList("x675 yp-5 w117 Choose1", KeyLabels())
+app.AddText("x450 yp+7 w127 h24", "[в чат] — вручную")
+sceneKey := app.AddButton("x590 yp-7 w202 h30", "Бинд: без клавиши")
 fromPause := app.AddCheckbox("x276 y+10 w516 h24 Checked" . prefs.FromPause,
     "Minecraft открыт на меню Esc")
 app.SetFont("s10 norm c13263A")
@@ -71,7 +70,7 @@ saveBtn := app.AddButton("x276 yp w116 h34", "Сохранить")
 app.SetFont("s9 norm c455B70")
 app.AddText("x405 yp+8 w126 h24", "Интервал отправки")
 app.SetFont("s10 norm c13263A")
-delayChoice := app.AddDropDownList("x538 yp-6 w84 Choose2", ["0,8 с", "1,5 с", "2,5 с"])
+delayChoice := app.AddDropDownList("x538 yp-6 w84 Choose" . prefs.Delay, ["0,8 с", "1,5 с", "2,5 с"])
 playBtn := app.AddButton("x+10 yp-2 w160 h34", "Воспроизвести")
 app.SetFont("s9 norm c455B70")
 status := app.AddText("xm y+15 w768 h38", "")
@@ -80,18 +79,21 @@ settingsBtn := app.AddButton("x640 y24 w152 h34", "Горячие клавиши
 sceneList.OnEvent("Change", OnSelect)
 nameEdit.OnEvent("Change", (*) => UpdateButtons())
 markBtn.OnEvent("Click", ToggleManualLine)
-sceneKey.OnEvent("Change", (*) => UpdateButtons())
-fromPause.OnEvent("Click", SavePausePreference)
+sceneKey.OnEvent("Click", (*) => CaptureKey(app, SetSceneKey, true))
+fromPause.OnEvent("Click", SavePlaybackPreference.Bind("FromPause"))
+delayChoice.OnEvent("Change", SavePlaybackPreference.Bind("Delay"))
 settingsBtn.OnEvent("Click", ShowSettings)
 OnMessage(0x111, OnEditorCommand)
 newBtn.OnEvent("Click", NewScene)
 deleteBtn.OnEvent("Click", DeleteScene)
 saveBtn.OnEvent("Click", SaveScene)
 playBtn.OnEvent("Click", (*) => PlayScene(bodyEdit.Text))
-app.OnEvent("Close", CloseApp)
+app.OnEvent("Close", HideToTray)
+app.OnEvent("Size", OnWindowSize)
+A_IconTip := "Отыгровки гражданина"
 A_TrayMenu.Delete()
 A_TrayMenu.Add("Открыть меню", ShowMenu)
-A_TrayMenu.Add("Выход", CloseApp)
+A_TrayMenu.Add("Выход", ExitFromTray)
 A_TrayMenu.Default := "Открыть меню"
 
 RegisterBindings()
@@ -108,39 +110,147 @@ return
 #HotIf
 
 GameHotkeys(*) {
-    return !playing && !settingsOpen && IsGame(WinExist("A"))
+    return !playing && !settingsOpen && !captureOpen && IsGame(WinExist("A"))
 }
 
 StopHotkey(*) {
     return playing
 }
 
-KeyLabels() {
-    labels := ["Без бинда"]
-    for key in keyNames {
-        if key != ""
-            labels.Push(KeyLabel(key))
-    }
-    return labels
-}
-
 KeyLabel(key) {
-    return StrReplace(key, "^!", "Ctrl+Alt+")
+    if key = ""
+        return "Без клавиши"
+    if !RegExMatch(key, "^([\^!+#]*)(.+)$", &parts)
+        return key
+    label := ""
+    for symbol in StrSplit(parts[1])
+        label .= modifiers[symbol] . "+"
+    name := GetKeyName(parts[2])
+    return label . (name != "" ? name : parts[2])
 }
 
-KeyIndex(key) {
-    for index, name in keyNames {
-        if name = key
-            return index
+CaptureKey(owner, applyKey, canClear := false, *) {
+    global captureOpen
+    if captureOpen
+        return
+    captureOpen := true
+    dialog := Gui("+Owner" . owner.Hwnd . " -MinimizeBox -MaximizeBox", "Назначить клавишу")
+    dialog.SetFont("s10", "Segoe UI")
+    dialog.AddText("w365 h46", "Нажми клавишу или сочетание: до трёх Ctrl, Alt, Shift, Win плюс основная клавиша.")
+    hint := dialog.AddText("xm w365 h28", "Ожидание нажатия…")
+    dialog.AddButton("xm y+6 w100", "Отмена").OnEvent("Click", (*) => CancelCapture())
+    if canClear
+        dialog.AddButton("x+8 yp w125", "Убрать бинд").OnEvent("Click", (*) => ClearCapture())
+    dialog.OnEvent("Close", (*) => CancelCapture())
+    hook := InputHook("L0 T15")
+    hook.KeyOpt("{All}", "NS")
+    state := {Dialog: dialog, Hint: hint, Held: Map(), Key: "", Apply: false}
+    hook.OnKeyDown := CaptureDown.Bind(state)
+    hook.OnKeyUp := CaptureUp.Bind(state)
+    focusTimer := CheckCaptureFocus.Bind(state, hook)
+    hook.OnEnd := CaptureEnded.Bind(owner, state, applyKey, focusTimer)
+    owner.Opt("+Disabled")
+    dialog.Show()
+    hook.Start()
+    SetTimer(focusTimer, 75)
+
+    CancelCapture() {
+        state.Apply := false
+        hook.Stop()
     }
-    throw Error("Неизвестная клавиша: " . key)
+
+    ClearCapture() {
+        state.Key := ""
+        state.Apply := true
+        hook.Stop()
+    }
+}
+
+CaptureDown(state, hook, vk, sc) {
+    if !WinActive("ahk_id " . state.Dialog.Hwnd) {
+        state.Apply := false
+        hook.Stop()
+        return
+    }
+    if state.Held.Has(vk)
+        return
+    symbol := KeyModifier(vk)
+    state.Held[vk] := symbol
+    if symbol != "" || state.Apply
+        return
+
+    prefix := ""
+    for modifier in ["^", "!", "+", "#"] {
+        for vk, held in state.Held {
+            if held = modifier {
+                prefix .= modifier
+                break
+            }
+        }
+    }
+    if state.Held.Count > 4 || StrLen(prefix) > 3 || (!sc && !(vk >= 0x30 && vk <= 0x39) && !(vk >= 0x41 && vk <= 0x5A)) {
+        state.Hint.Text := "Используй сочетание из двух, трёх или четырёх клавиш."
+        return
+    }
+    if (vk >= 0x30 && vk <= 0x39) || (vk >= 0x41 && vk <= 0x5A)
+        name := Chr(vk)
+    else if vk >= 0x70 && vk <= 0x87
+        name := "F" . (vk - 0x6F)
+    else
+        name := Format("sc{:03X}", sc)
+    state.Key := prefix . name
+    state.Apply := true
+    state.Hint.Text := KeyLabel(state.Key) . " — отпусти клавиши"
+}
+
+CaptureUp(state, hook, vk, sc) {
+    if state.Held.Has(vk)
+        state.Held.Delete(vk)
+    if state.Apply && !state.Held.Count
+        hook.Stop()
+}
+
+CheckCaptureFocus(state, hook) {
+    if !WinActive("ahk_id " . state.Dialog.Hwnd) {
+        state.Apply := false
+        hook.Stop()
+    }
+}
+
+CaptureEnded(owner, state, applyKey, focusTimer, hook) {
+    global captureOpen
+    SetTimer(focusTimer, 0)
+    owner.Opt("-Disabled")
+    state.Dialog.Destroy()
+    captureOpen := false
+    if state.Apply && hook.EndReason = "Stopped"
+        applyKey.Call(state.Key)
+}
+
+KeyModifier(vk) {
+    static modifierKeys := Map(0x10, "+", 0xA0, "+", 0xA1, "+", 0x11, "^", 0xA2, "^", 0xA3, "^",
+        0x12, "!", 0xA4, "!", 0xA5, "!", 0x5B, "#", 0x5C, "#")
+    return modifierKeys.Has(vk) ? modifierKeys[vk] : ""
+}
+
+SetSceneKey(key) {
+    global draftKey
+    draftKey := key
+    sceneKey.Text := "Бинд: " . (key = "" ? "без клавиши" : KeyLabel(key))
+    UpdateButtons()
+}
+
+SetKeyChoice(choices, field, button, key) {
+    choices[field] := key
+    button.Text := KeyLabel(key)
 }
 
 ValidateBindings(settings, library) {
     used := Map()
+    used.CaseSense := "Off"
     for binding in [[settings.Menu, "Открыть меню"], [settings.Play, "Воспроизвести выбранное"],
         [settings.Stop, "Остановить"]] {
-        ValidateKey(binding[1], binding[2], used)
+        ValidateKey(binding[1], binding[2], used, binding[2] = "Остановить")
     }
     for scene in library {
         if scene.Key != ""
@@ -148,9 +258,12 @@ ValidateBindings(settings, library) {
     }
 }
 
-ValidateKey(key, title, used) {
-    if KeyIndex(key) = 1
-        throw Error("Выберите клавишу для «" . title . "».")
+ValidateKey(key, title, used, isStop := false) {
+    if !RegExMatch(key, "i)^(\^?!?\+?#?)([A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|sc[0-9A-F]{3})$", &parts)
+        || StrLen(parts[1]) > 3 || parts[2] = "sc000"
+        throw Error("Выберите допустимую клавишу для «" . title . "».")
+    if isStop && (parts[2] = "sc001" || parts[2] = "sc01C" || parts[2] = "sc11C")
+        throw Error("Для остановки выберите клавишу, отличную от Esc и Enter.")
     if used.Has(key)
         throw Error(KeyLabel(key) . " уже назначена на «" . used[key] . "». Выберите другую клавишу.")
     used[key] := title
@@ -189,12 +302,13 @@ ShowSettings(*) {
     settingsOpen := true
     dialog := Gui("+Owner" . app.Hwnd . " -MinimizeBox -MaximizeBox", "Горячие клавиши")
     dialog.SetFont("s10", "Segoe UI")
-    labels := KeyLabels()
-    labels.RemoveAt(1)
     choices := Map()
-    for field in [["Menu", "Открыть меню"], ["Play", "Воспроизвести выбранное"], ["Stop", "Остановить"]] {
-        dialog.AddText("xm w220 h23", field[2])
-        choices[field[1]] := dialog.AddDropDownList("x+12 yp w128 Choose" . (KeyIndex(prefs.%field[1]%) - 1), labels)
+    for row in [["Menu", "Открыть меню"], ["Play", "Воспроизвести выбранное"], ["Stop", "Остановить"]] {
+        field := row[1]
+        dialog.AddText("xm w220 h27", row[2])
+        choices[field] := prefs.%field%
+        button := dialog.AddButton("x+12 yp w190 h27", KeyLabel(choices[field]))
+        button.OnEvent("Click", CaptureKey.Bind(dialog, SetKeyChoice.Bind(choices, field, button), false))
     }
     dialog.AddButton("xm y+15 w120 Default", "Сохранить").OnEvent("Click", SaveSettings.Bind(dialog, choices))
     dialog.AddButton("x+8 yp w100", "Отмена").OnEvent("Click", (*) => CloseSettings(dialog))
@@ -207,8 +321,8 @@ ShowSettings(*) {
 SaveSettings(dialog, choices, *) {
     global prefs
     updated := prefs.Clone()
-    for field, choice in choices
-        updated.%field% := keyNames[choice.Value + 1]
+    for field, key in choices
+        updated.%field% := key
     try {
         ValidateBindings(updated, scenes)
         CommitPreferences(updated)
@@ -228,15 +342,15 @@ CloseSettings(dialog) {
     settingsOpen := false
 }
 
-SavePausePreference(*) {
+SavePlaybackPreference(field, control, *) {
     global prefs
     updated := prefs.Clone()
-    updated.FromPause := fromPause.Value
+    updated.%field% := control.Value
     try {
         CommitPreferences(updated)
         prefs := updated
     } catch Error as err {
-        fromPause.Value := prefs.FromPause
+        control.Value := prefs.%field%
         status.Text := "Не удалось сохранить настройку. " . err.Message
     }
 }
@@ -255,22 +369,35 @@ PlaySaved(index, *) {
 
 ShowMenu(*) {
     global gameWindow
-    if playing || settingsOpen
+    if playing || settingsOpen || captureOpen
         return
     active := WinExist("A")
     if IsGame(active)
         gameWindow := active
-    app.Show()
+    app.Show("Restore")
 }
 
-CloseApp(*) {
+HideToTray(*) {
+    app.Hide()
+    return true
+}
+
+OnWindowSize(window, minMax, *) {
+    if minMax = -1
+        window.Hide()
+}
+
+ExitFromTray(*) {
     if playing {
         RequestStop()
         return
     }
-    if !settingsOpen && CanLeaveDraft()
+    if settingsOpen || captureOpen
+        return
+    if HasDraft()
+        app.Show("Restore")
+    if CanLeaveDraft()
         ExitApp()
-    return true
 }
 
 UpdateList() {
@@ -285,8 +412,7 @@ LoadEditor(index) {
     sceneList.Choose(index)
     nameEdit.Value := index ? scenes[index].Name : ""
     bodyEdit.Text := index ? StrReplace(scenes[index].Body, "`n", "`r`n") : ""
-    sceneKey.Choose(KeyIndex(index ? scenes[index].Key : ""))
-    UpdateButtons()
+    SetSceneKey(index ? scenes[index].Key : "")
 }
 
 ToggleManualLine(*) {
@@ -326,9 +452,9 @@ HasDraft() {
     if selected {
         scene := scenes[selected]
         return !(nameEdit.Value == scene.Name && NormalizeBody(bodyEdit.Text) == scene.Body
-            && keyNames[sceneKey.Value] = scene.Key)
+            && draftKey = scene.Key)
     }
-    return nameEdit.Value != "" || bodyEdit.Text != "" || sceneKey.Value != 1
+    return nameEdit.Value != "" || bodyEdit.Text != "" || draftKey != ""
 }
 
 UpdateButtons() {
@@ -385,7 +511,7 @@ SaveScene(*) {
 
     updated := scenes.Clone()
     index := selected
-    scene := {Name: name, Body: body, Key: keyNames[sceneKey.Value]}
+    scene := {Name: name, Body: body, Key: draftKey}
     if index {
         updated[index] := scene
     } else {
@@ -490,15 +616,18 @@ ConvertLegacyScene(body, leaveLast) {
 
 LoadPreferences() {
     if !FileExist(prefsFile)
-        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1}
+        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1, Delay: 2}
     fields := StrSplit(RTrim(FileRead(prefsFile, "UTF-8"), "`r`n"), "`t")
-    if fields.Length != 4 || !(fields[4] = "0" || fields[4] = "1")
+    if (fields.Length != 4 && fields.Length != 5) || !(fields[4] = "0" || fields[4] = "1")
         throw Error("Повреждён файл настроек.")
-    return {Menu: fields[1], Play: fields[2], Stop: fields[3], FromPause: Integer(fields[4])}
+    delay := fields.Length = 5 ? Integer(fields[5]) : 2
+    if delay < 1 || delay > intervals.Length
+        throw Error("Недопустимый интервал отправки.")
+    return {Menu: fields[1], Play: fields[2], Stop: fields[3], FromPause: Integer(fields[4]), Delay: delay}
 }
 
 CommitPreferences(settings) {
-    WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . settings.FromPause . "`n")
+    WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . settings.FromPause . "`t" . settings.Delay . "`n")
 }
 
 CommitScenes(updated) {
@@ -579,7 +708,7 @@ ChatLines(body) {
 
 PlayScene(body) {
     global playing, stopRequested, gameWindow, manualWindow, manualResult
-    if playing || settingsOpen
+    if playing || settingsOpen || captureOpen
         return
     lines := ChatLines(body)
     if !lines.Length
@@ -601,7 +730,7 @@ PlayScene(body) {
         return
     }
 
-    interval := [800, 1500, 2500][delayChoice.Value]
+    interval := intervals[prefs.Delay]
     chatOpen := false
     sent := 0
     playing := true
