@@ -5,7 +5,13 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.0.0"
+appVersion := "4.1.0"
+releaseRepo := "3DAROBO/RPM-ank-for-grashdan"
+updateTrayLabel := "Проверить обновления"
+updateRequest := 0
+updateDeadline := 0
+updateInteractive := false
+updateReleaseUrl := ""
 dataDir := A_AppData "\CivilRP"
 dataFile := dataDir "\scenes.tsv"
 prefsFile := dataDir "\preferences.tsv"
@@ -75,6 +81,7 @@ playBtn := app.AddButton("x+10 yp-2 w160 h34", "Воспроизвести")
 app.SetFont("s9 norm c455B70")
 status := app.AddText("xm y+15 w768 h38", "")
 settingsBtn := app.AddButton("x640 y24 w152 h34", "Горячие клавиши")
+updateBtn := app.AddButton("x454 y24 w174 h34", "Проверить обновления")
 
 sceneList.OnEvent("Change", OnSelect)
 nameEdit.OnEvent("Change", (*) => UpdateButtons())
@@ -83,6 +90,7 @@ sceneKey.OnEvent("Click", (*) => CaptureKey(app, SetSceneKey, true))
 fromPause.OnEvent("Click", SavePlaybackPreference.Bind("FromPause"))
 delayChoice.OnEvent("Change", SavePlaybackPreference.Bind("Delay"))
 settingsBtn.OnEvent("Click", ShowSettings)
+updateBtn.OnEvent("Click", UpdateAction)
 OnMessage(0x111, OnEditorCommand)
 newBtn.OnEvent("Click", NewScene)
 deleteBtn.OnEvent("Click", DeleteScene)
@@ -94,6 +102,7 @@ A_IconTip := "Отыгровки гражданина"
 A_TrayMenu.Delete()
 A_TrayMenu.Add("Открыть меню", ShowMenu)
 A_TrayMenu.Add("Выход", ExitFromTray)
+A_TrayMenu.Insert("2&", updateTrayLabel, UpdateAction)
 A_TrayMenu.Default := "Открыть меню"
 
 RegisterBindings()
@@ -101,6 +110,7 @@ app.Show("w816 h613")
 UpdateList()
 LoadEditor(scenes.Length ? 1 : 0)
 SetIdleStatus()
+SetTimer(CheckForUpdate, -1200)
 return
 
 #HotIf manualWindow && WinActive("ahk_id " . manualWindow)
@@ -108,6 +118,113 @@ return
 ~*$NumpadEnter Up::FinishManual("sent")
 ~*$Esc Up::FinishManual("cancelled")
 #HotIf
+
+UpdateAction(*) {
+    if updateReleaseUrl != "" {
+        try {
+            Run(updateReleaseUrl)
+        } catch Error {
+            ShowMenu()
+            status.Text := "Не удалось открыть страницу релиза в браузере."
+        }
+        return
+    }
+    ShowMenu()
+    CheckForUpdate(true)
+}
+
+CheckForUpdate(interactive := false) {
+    global updateRequest, updateDeadline, updateInteractive
+    updateInteractive := updateInteractive || interactive
+    if interactive
+        status.Text := "Проверяю обновления на GitHub…"
+    if updateRequest
+        return
+
+    request := 0
+    try {
+        request := ComObject("Msxml2.XMLHTTP.6.0")
+        updateRequest := request
+        request.Open("GET", "https://api.github.com/repos/" . releaseRepo . "/releases/latest", true)
+        request.SetRequestHeader("Accept", "application/vnd.github+json")
+        request.SetRequestHeader("User-Agent", "CivilRP/" . appVersion)
+        request.Send()
+        updateDeadline := A_TickCount + 15000
+        SetTimer(PollRelease, 125)
+    } catch Error {
+        CompleteUpdate(request, true)
+    }
+}
+
+PollRelease() {
+    request := updateRequest
+    try {
+        if request.ReadyState = 4 {
+            CompleteUpdate(request, false)
+            return
+        }
+        if A_TickCount < updateDeadline
+            return
+        request.Abort()
+    } catch Error {
+        CompleteUpdate(request, true)
+        return
+    }
+    CompleteUpdate(request, true)
+}
+
+CompleteUpdate(request, failed) {
+    global updateRequest, updateInteractive, updateReleaseUrl, updateTrayLabel
+    SetTimer(PollRelease, 0)
+    interactive := updateInteractive
+    updateInteractive := false
+    updateRequest := 0
+
+    try {
+        if failed
+            throw Error("Нет ответа от GitHub.")
+        if request.Status != 200
+            throw Error("GitHub вернул HTTP " . request.Status . ".")
+        release := ReadReleaseTag(request.ResponseText)
+    } catch Error as err {
+        if interactive
+            status.Text := "Проверка обновлений не удалась. " . err.Message
+        return
+    }
+
+    if !IsVersionNewer(release.Version, appVersion) {
+        if interactive
+            status.Text := "Установлена актуальная версия v" . appVersion . "."
+        return
+    }
+
+    updateReleaseUrl := "https://github.com/" . releaseRepo . "/releases/tag/" . release.Tag
+    label := "Открыть обновление " . release.Tag
+    A_TrayMenu.Rename(updateTrayLabel, label)
+    updateTrayLabel := label
+    updateBtn.Text := label
+    if interactive {
+        status.Text := "Доступна версия " . release.Tag . ". Нажмите «" . label . "», чтобы открыть GitHub."
+    } else {
+        TrayTip("Доступна версия " . release.Tag . ". Страница загрузки находится в меню значка.", "CivilRP")
+    }
+}
+
+ReadReleaseTag(response) {
+    if !RegExMatch(response, '"tag_name"\s*:\s*"(v?((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})))"', &match)
+        throw Error("В ответе GitHub нет номера стабильной версии.")
+    return {Tag: match[1], Version: match[2]}
+}
+
+IsVersionNewer(latest, current) {
+    installed := StrSplit(current, ".")
+    for index, part in StrSplit(latest, ".") {
+        difference := Integer(part) - Integer(installed[index])
+        if difference
+            return difference > 0
+    }
+    return false
+}
 
 GameHotkeys(*) {
     return !playing && !settingsOpen && !captureOpen && IsGame(WinExist("A"))
