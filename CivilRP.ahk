@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.2.0"
+appVersion := "4.3.0"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 updateBoot := ReadUpdateBoot()
@@ -19,6 +19,9 @@ updateMode := ""
 availableUpdate := 0
 stagedUpdate := ""
 autoUpdateLabel := "Устанавливать обновления автоматически"
+section := "scenes"
+palette := 0
+buttonStyles := Map()
 dataDir := A_AppData "\CivilRP"
 dataFile := dataDir "\scenes.tsv"
 prefsFile := dataDir "\preferences.tsv"
@@ -49,57 +52,97 @@ try {
 }
 
 app := Gui("+Resize +MinSize900x620", "CivilRP — v" . appVersion)
-app.BackColor := "EDF2F8"
-app.SetFont("s25 w700 c152A42", "Segoe UI")
-app.AddText("x24 y18 w180 h52", "CivilRP")
-app.SetFont("s10 norm c46617A")
-app.AddText("x160 y28 w300 h24", "Отыгровки для Minecraft Java")
-shortcutHint := app.AddText("x24 y75 w550 h32", "")
-app.SetFont("s12 w650 c152A42")
-app.AddText("x24 y116 w260 h25", "Мои отыгровки")
-app.AddText("x309 y116 w300 h25", "Редактор отыгровки")
+app.SetFont("s10", "Segoe UI")
+sidebar := app.AddText("x0 y0 w204 h660")
+app.SetFont("s23 w700", "Segoe UI")
+brand := app.AddText("x20 y20 w164 h49", "CivilRP")
+app.SetFont("s9 norm", "Segoe UI")
+sideVersion := app.AddText("x22 y75 w160 h23", "Minecraft Java  /  v" . appVersion)
+app.SetFont("s10 norm", "Segoe UI")
+scenesNav := AddStyledButton("x16 y118 w172 h42", "Отыгровки", "scenes")
+settingsBtn := AddStyledButton("x16 y168 w172 h42", "Горячие клавиши")
+optionsNav := AddStyledButton("x16 y218 w172 h42", "Параметры", "options")
+aboutNav := AddStyledButton("x16 y268 w172 h42", "О программе", "about")
+updateBtn := AddStyledButton("x16 y568 w172 h39", "Проверить обновления")
+app.SetFont("s9 norm", "Segoe UI")
+updateStatus := app.AddText("x20 y615 w164 h42", "")
 
-app.SetFont("s10 norm c152A42")
-sceneList := app.AddListBox("x24 y150 w260 h370")
-app.AddText("x309 y151 w300 h21", "Название")
-nameEdit := app.AddEdit("x309 y176 w643 h30")
-app.AddText("x309 y221 w390 h20", "Текст для игрового чата")
-; Use the Windows rich edit control for multiline text.
+app.SetFont("s21 w650", "Segoe UI")
+sectionTitle := app.AddText("x226 y20 w650 h44", "Отыгровки")
+app.SetFont("s10 norm", "Segoe UI")
+shortcutHint := app.AddText("x227 y75 w792 h23", "")
+app.SetFont("s11 w650", "Segoe UI")
+libraryTitle := app.AddText("x226 y118 w222 h26", "Мои отыгровки")
+nameLabel := app.AddText("x472 y118 w375 h26", "Название")
+app.SetFont("s10 norm", "Segoe UI")
+sceneList := app.AddListBox("x226 y150 w222 h378")
+nameEdit := app.AddEdit("x472 y150 w556 h30")
+bodyLabel := app.AddText("x472 y192 w390 h23", "Текст для игрового чата")
 DllCall("LoadLibraryW", "Str", "Msftedit.dll", "Ptr")
-bodyEdit := app.AddCustom("ClassRICHEDIT50W x309 y247 w643 h200 +0x00A11044")
-SendMessage(0x445, 0, 1, bodyEdit.Hwnd)  ; EM_SETEVENTMASK, ENM_CHANGE
-app.SetFont("s9 norm c46617A")
-lineHint := app.AddText("x309 y457 w643 h25",
-    "Одна строка — одно сообщение. Отметка [в чат] оставляет строку для ручной отправки.")
-app.SetFont("s10 norm c152A42")
-markBtn := app.AddButton("x309 y490 w150 h32", "В чат / Авто")
-sceneKey := app.AddButton("x748 y490 w204 h32", "Бинд: без клавиши")
-fromPause := app.AddCheckbox("x309 y537 w360 h27 Checked" . prefs.FromPause, "Minecraft открыт на меню Esc")
-newBtn := app.AddButton("x24 y533 w125 h36", "Добавить")
-deleteBtn := app.AddButton("x159 y533 w125 h36", "Удалить")
-saveBtn := app.AddButton("x309 y576 w118 h36", "Сохранить")
-app.SetFont("s9 norm c46617A")
-intervalLabel := app.AddText("x544 y586 w127 h25", "Интервал отправки")
-app.SetFont("s10 norm c152A42")
-delayChoice := app.AddDropDownList("x675 y581 w84 Choose" . prefs.Delay, ["0,8 с", "1,5 с", "2,5 с"])
-playBtn := app.AddButton("x771 y576 w181 h36 Default", "Воспроизвести")
-app.SetFont("s9 norm c46617A")
-status := app.AddText("x24 y626 w928 h29", "")
-app.SetFont("s10 norm c152A42")
-settingsBtn := app.AddButton("x784 y23 w168 h34", "Горячие клавиши")
-updateBtn := app.AddButton("x598 y23 w174 h34", "Проверить обновления")
-autoUpdates := app.AddCheckbox("x598 y64 w354 h21 Checked" . (A_IsCompiled && prefs.AutoUpdate),
+bodyEdit := app.AddCustom("ClassRICHEDIT50W x472 y220 w556 h254 +0x00A11044")
+SendMessage(0x445, 0, 1, bodyEdit.Hwnd)
+app.SetFont("s9 norm", "Segoe UI")
+lineHint := app.AddText("x472 y481 w556 h42", "[в чат] оставляет строку для ручной отправки.")
+app.SetFont("s10 norm", "Segoe UI")
+markBtn := AddStyledButton("x472 y521 w148 h35", "В чат / Авто")
+sceneKey := AddStyledButton("x824 y521 w204 h35", "Бинд: без клавиши")
+newBtn := AddStyledButton("x226 y540 w106 h37", "Добавить")
+deleteBtn := AddStyledButton("x342 y540 w106 h37", "Удалить")
+saveBtn := AddStyledButton("x472 y578 w120 h39", "Сохранить")
+playBtn := AddStyledButton("x850 y578 w178 h39", "Воспроизвести", "primary")
+app.SetFont("s9 norm", "Segoe UI")
+status := app.AddText("x226 y627 w802 h29", "")
+
+app.SetFont("s12 w650", "Segoe UI")
+themeLabel := app.AddText("x226 y120 w360 h25", "Внешний вид")
+app.SetFont("s10 norm", "Segoe UI")
+themeBtn := AddStyledButton("x226 y153 w196 h39", "")
+app.SetFont("s12 w650", "Segoe UI")
+playOptionsLabel := app.AddText("x226 y226 w360 h25", "Воспроизведение")
+app.SetFont("s10 norm", "Segoe UI")
+intervalLabel := app.AddText("x226 y266 w188 h25", "Интервал отправки")
+fromPause := app.AddCheckbox("x226 y309 w394 h29 Checked" . prefs.FromPause, "Minecraft открыт на меню Esc")
+app.SetFont("s12 w650", "Segoe UI")
+updatesLabel := app.AddText("x226 y371 w360 h25", "Обновления")
+app.SetFont("s10 norm", "Segoe UI")
+autoUpdates := app.AddCheckbox("x226 y408 w470 h29 Checked" . (A_IsCompiled && prefs.AutoUpdate),
     "Устанавливать обновления автоматически")
 autoUpdates.Enabled := A_IsCompiled
-app.SetFont("s9 norm c46617A")
-updateStatus := app.AddText("x598 y88 w354 h24", "Версия " . appVersion)
+
+app.SetFont("s17 w650", "Segoe UI")
+aboutHeading := app.AddText("x226 y121 w480 h36", "CivilRP v" . appVersion)
+app.SetFont("s11 norm", "Segoe UI")
+aboutText := app.AddText("x226 y172 w620 h64",
+    "Редактор отыгровок для Minecraft Java Edition.`nКрестик сворачивает программу в трей.")
+app.SetFont("s10 norm", "Segoe UI")
+aboutLink := AddStyledButton("x226 y259 w210 h40", "Открыть GitHub")
+intervalButtons := []
+for index, caption in ["0,8 с", "1,5 с", "2,5 с"] {
+    option := AddStyledButton("x" . (420 + (index - 1) * 86) . " y259 w78 h34", caption, "delay-" . index)
+    option.OnEvent("Click", SaveInterval.Bind(index))
+    intervalButtons.Push(option)
+}
+
+sectionControls := Map(
+    "scenes", [libraryTitle, nameLabel, bodyLabel, sceneList, nameEdit, bodyEdit, lineHint, markBtn, sceneKey,
+        newBtn, deleteBtn, saveBtn, playBtn, status, shortcutHint],
+    "options", [themeLabel, themeBtn, playOptionsLabel, intervalLabel, fromPause, updatesLabel, autoUpdates, intervalButtons*],
+    "about", [aboutHeading, aboutText, aboutLink])
+mainLabels := [sectionTitle, libraryTitle, nameLabel, bodyLabel, themeLabel, playOptionsLabel, intervalLabel,
+    updatesLabel, aboutHeading, aboutText]
+mutedLabels := [shortcutHint, lineHint, status]
+scenesNav.OnEvent("Click", (*) => ShowSection("scenes"))
+optionsNav.OnEvent("Click", (*) => ShowSection("options"))
+aboutNav.OnEvent("Click", (*) => ShowSection("about"))
+themeBtn.OnEvent("Click", ToggleTheme)
+aboutLink.OnEvent("Click", (*) => Run("https://github.com/" . releaseRepo))
+OnMessage(0x002B, DrawStyledButton)
 
 sceneList.OnEvent("Change", OnSelect)
 nameEdit.OnEvent("Change", (*) => UpdateButtons())
 markBtn.OnEvent("Click", ToggleManualLine)
 sceneKey.OnEvent("Click", (*) => CaptureKey(app, SetSceneKey, true))
 fromPause.OnEvent("Click", SavePlaybackPreference.Bind("FromPause"))
-delayChoice.OnEvent("Change", SavePlaybackPreference.Bind("Delay"))
 settingsBtn.OnEvent("Click", ShowSettings)
 updateBtn.OnEvent("Click", UpdateAction)
 autoUpdates.OnEvent("Click", ToggleAutoUpdate)
@@ -121,8 +164,11 @@ if A_IsCompiled {
 }
 A_TrayMenu.Default := "Открыть меню"
 
+ApplyTheme()
+ShowSection("scenes")
 RegisterBindings()
-app.Show("w976 h660" . (updateBoot.Hidden ? " Hide" : ""))
+app.Show("w1052 h660" . (updateBoot.Hidden ? " Hide" : ""))
+RedrawTheme()
 UpdateList()
 LoadEditor(scenes.Length ? 1 : 0)
 SetIdleStatus()
@@ -519,6 +565,7 @@ CaptureKey(owner, applyKey, canClear := false, *) {
     hook.OnKeyUp := CaptureUp.Bind(state)
     focusTimer := CheckCaptureFocus.Bind(state, hook)
     hook.OnEnd := CaptureEnded.Bind(owner, state, applyKey, focusTimer)
+    ApplyDialogTheme(dialog)
     owner.Opt("+Disabled")
     dialog.Show()
     hook.Start()
@@ -684,6 +731,7 @@ ShowSettings(*) {
     dialog.AddButton("x+8 yp w100", "Отмена").OnEvent("Click", (*) => CloseSettings(dialog))
     dialog.OnEvent("Close", (*) => CloseSettings(dialog))
     dialog.OnEvent("Escape", (*) => CloseSettings(dialog))
+    ApplyDialogTheme(dialog)
     app.Opt("+Disabled")
     dialog.Show()
 }
@@ -725,6 +773,19 @@ SavePlaybackPreference(field, control, *) {
     }
 }
 
+SaveInterval(index, *) {
+    global prefs
+    updated := prefs.Clone()
+    updated.Delay := index
+    try {
+        CommitPreferences(updated)
+        prefs := updated
+        RedrawTheme()
+    } catch Error {
+        updateStatus.Text := "Не удалось сохранить интервал."
+    }
+}
+
 PlaySelected(*) {
     if selected
         PlaySaved(selected)
@@ -745,6 +806,7 @@ ShowMenu(*) {
     if IsGame(active)
         gameWindow := active
     app.Show("Restore")
+    RedrawTheme()
 }
 
 HideToTray(*) {
@@ -758,26 +820,175 @@ OnWindowSize(window, minMax, width, height) {
         return
     }
     lift := height - 660
-    right := width - 976
-    sceneList.Move(, , , 370 + lift)
-    nameEdit.Move(, , 643 + right)
-    bodyEdit.Move(, , 643 + right, 200 + lift)
-    lineHint.Move(, 457 + lift, 643 + right)
-    markBtn.Move(, 490 + lift)
-    sceneKey.Move(748 + right, 490 + lift)
-    fromPause.Move(, 537 + lift)
-    newBtn.Move(, 533 + lift)
-    deleteBtn.Move(, 533 + lift)
-    saveBtn.Move(, 576 + lift)
-    intervalLabel.Move(544 + right, 586 + lift)
-    delayChoice.Move(675 + right, 581 + lift)
-    playBtn.Move(771 + right, 576 + lift)
-    status.Move(, 626 + lift, 928 + right)
-    settingsBtn.Move(784 + right)
-    updateBtn.Move(598 + right)
-    autoUpdates.Move(598 + right)
-    updateStatus.Move(598 + right)
-    shortcutHint.Move(, , 550 + right)
+    right := width - 1052
+    sidebar.Move(, , , height)
+    updateBtn.Move(, 568 + lift)
+    updateStatus.Move(, 615 + lift)
+    sceneList.Move(, , , 378 + lift)
+    nameEdit.Move(, , 556 + right)
+    bodyEdit.Move(, , 556 + right, 254 + lift)
+    lineHint.Move(, 481 + lift, 556 + right)
+    markBtn.Move(, 521 + lift)
+    sceneKey.Move(824 + right, 521 + lift)
+    newBtn.Move(, 540 + lift)
+    deleteBtn.Move(, 540 + lift)
+    saveBtn.Move(, 578 + lift)
+    playBtn.Move(850 + right, 578 + lift)
+    status.Move(, 627 + lift, 802 + right)
+    shortcutHint.Move(, , 792 + right)
+}
+
+AddStyledButton(options, caption, role := "") {
+    control := app.AddButton(options, caption)
+    hwnd := control.Hwnd
+    buttonStyles[hwnd] := {Control: control, Role: role}
+    return control
+}
+
+ShowSection(nextSection) {
+    global section
+    section := nextSection
+    titles := Map("scenes", "Отыгровки", "options", "Параметры", "about", "О программе")
+    sectionTitle.Text := titles[section]
+    for key, controls in sectionControls {
+        for control in controls
+            control.Visible := key = section
+    }
+    RedrawTheme()
+}
+
+ToggleTheme(*) {
+    global prefs
+    updated := prefs.Clone()
+    updated.Theme := prefs.Theme = "dark" ? "light" : "dark"
+    try {
+        CommitPreferences(updated)
+        prefs := updated
+        ApplyTheme()
+    } catch Error {
+        updateStatus.Text := "Не удалось сохранить тему."
+    }
+}
+
+ApplyTheme() {
+    global palette
+    dark := prefs.Theme = "dark"
+    palette := dark
+        ? {Root: "191F28", Sidebar: "131820", Input: "111620", Text: "F2F5FA", Muted: "A9B6C7",
+            Button: "232C39", Border: "344255", Selected: "223C59", Primary: "1D56A3", Disabled: "7F8DA0"}
+        : {Root: "EDF2F8", Sidebar: "E0E8F3", Input: "FFFFFF", Text: "172D46", Muted: "47617A",
+            Button: "F9FBFF", Border: "B3C3D7", Selected: "CCDFF6", Primary: "285BA8", Disabled: "6F8097"}
+    app.BackColor := palette.Root
+    sidebar.Opt("+Background" . palette.Sidebar)
+    for label in mainLabels
+        SetLabelTheme(label, palette.Text, palette.Root)
+    for label in mutedLabels
+        SetLabelTheme(label, palette.Muted, palette.Root)
+    SetLabelTheme(brand, palette.Text, palette.Sidebar)
+    for label in [sideVersion, updateStatus]
+        SetLabelTheme(label, palette.Muted, palette.Sidebar)
+
+    for control in [sceneList, nameEdit] {
+        control.Opt("+Background" . palette.Input)
+        control.SetFont("c" . palette.Text)
+    }
+    for control in [sceneList, nameEdit, bodyEdit, fromPause, autoUpdates]
+        try DllCall("UxTheme\SetWindowTheme", "Ptr", control.Hwnd, "WStr", dark ? "DarkMode_Explorer" : "Explorer",
+            "Ptr", 0, "Int")
+    for control in [fromPause, autoUpdates]
+        control.SetFont("c" . palette.Text)
+
+    colour := Rgb(palette.Text)
+    format := Buffer(92, 0)  ; CHARFORMATW
+    NumPut("UInt", format.Size, "UInt", 0x40000000, format)
+    NumPut("UInt", colour, format, 20)
+    SendMessage(0x443, 0, Rgb(palette.Input), bodyEdit.Hwnd)
+    SendMessage(0x444, 0, format.Ptr, bodyEdit.Hwnd)
+    SendMessage(0x444, 4, format.Ptr, bodyEdit.Hwnd)
+    SetCaptionTheme(app)
+    themeBtn.Text := dark ? "Тема: тёмная" : "Тема: светлая"
+    RedrawTheme()
+}
+
+SetLabelTheme(control, ink, background) {
+    control.SetFont("c" . ink)
+    control.Opt("+Background" . background)
+}
+
+SetCaptionTheme(window) {
+    dark := prefs.Theme = "dark" ? 1 : 0
+    try {
+        if DllCall("Dwmapi\DwmSetWindowAttribute", "Ptr", window.Hwnd, "UInt", 20, "Int*", &dark, "UInt", 4, "Int")
+            DllCall("Dwmapi\DwmSetWindowAttribute", "Ptr", window.Hwnd, "UInt", 19, "Int*", &dark, "UInt", 4, "Int")
+    }
+}
+
+ApplyDialogTheme(dialog) {
+    dialog.BackColor := palette.Root
+    SetCaptionTheme(dialog)
+    for control in dialog {
+        if control.Type = "Text"
+            SetLabelTheme(control, palette.Text, palette.Root)
+        else
+            try DllCall("UxTheme\SetWindowTheme", "Ptr", control.Hwnd, "WStr",
+                prefs.Theme = "dark" ? "DarkMode_Explorer" : "Explorer", "Ptr", 0, "Int")
+    }
+}
+
+RedrawTheme() {
+    ; AHK initializes the dialog buttons with standard styles when the window opens.
+    for hwnd in buttonStyles {
+        style := DllCall("GetWindowLongW", "Ptr", hwnd, "Int", -16, "UInt")
+        if (style & 0xF) != 0xB
+            SendMessage(0xF4, (style & 0xFFF0) | 0xB, 1, hwnd)
+    }
+    DllCall("RedrawWindow", "Ptr", app.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x85, "Int")
+}
+
+Rgb(hex) {
+    number := Integer("0x" . hex)
+    return ((number & 0xFF) << 16) | (number & 0xFF00) | ((number >> 16) & 0xFF)
+}
+
+DrawStyledButton(wParam, data, *) {
+    if !data || !palette || NumGet(data, 0, "UInt") != 4
+        return
+    hwnd := NumGet(data, A_PtrSize = 8 ? 24 : 20, "Ptr")
+    if !buttonStyles.Has(hwnd)
+        return
+    entry := buttonStyles[hwnd]
+    hdc := NumGet(data, A_PtrSize = 8 ? 32 : 24, "Ptr")
+    rect := data + (A_PtrSize = 8 ? 40 : 28)
+    state := NumGet(data, 16, "UInt")
+    pressed := state & 1
+    disabled := state & 4
+    primary := entry.Role = "primary" && !disabled
+    active := entry.Role = section || entry.Role = "delay-" . prefs.Delay
+    fill := primary ? palette.Primary : ((active || pressed) ? palette.Selected : palette.Button)
+    ink := disabled ? palette.Disabled : (primary ? "FFFFFF" : palette.Text)
+    fillBrush := DllCall("Gdi32\CreateSolidBrush", "UInt", Rgb(fill), "Ptr")
+    edgeBrush := DllCall("Gdi32\CreateSolidBrush", "UInt", Rgb(palette.Border), "Ptr")
+    try {
+        DllCall("FillRect", "Ptr", hdc, "Ptr", rect, "Ptr", fillBrush)
+        DllCall("FrameRect", "Ptr", hdc, "Ptr", rect, "Ptr", edgeBrush)
+        DllCall("Gdi32\SetBkMode", "Ptr", hdc, "Int", 1)
+        DllCall("Gdi32\SetTextColor", "Ptr", hdc, "UInt", Rgb(ink))
+        font := DllCall("SendMessageW", "Ptr", hwnd, "UInt", 0x31, "Ptr", 0, "Ptr", 0, "Ptr")
+        previousFont := font ? DllCall("Gdi32\SelectObject", "Ptr", hdc, "Ptr", font, "Ptr") : 0
+        DllCall("DrawTextW", "Ptr", hdc, "WStr", entry.Control.Text, "Int", -1, "Ptr", rect, "UInt", 0x8825)
+        if previousFont
+            DllCall("Gdi32\SelectObject", "Ptr", hdc, "Ptr", previousFont)
+        if state & 0x10 {
+            focusRect := Buffer(16)
+            DllCall("RtlMoveMemory", "Ptr", focusRect, "Ptr", rect, "UPtr", 16)
+            DllCall("InflateRect", "Ptr", focusRect, "Int", -4, "Int", -4)
+            DllCall("DrawFocusRect", "Ptr", hdc, "Ptr", focusRect)
+        }
+    } finally {
+        DllCall("Gdi32\DeleteObject", "Ptr", fillBrush)
+        DllCall("Gdi32\DeleteObject", "Ptr", edgeBrush)
+    }
+    return true
 }
 
 ExitFromTray(*) {
@@ -858,7 +1069,7 @@ UpdateButtons() {
 
 SetIdleStatus() {
     status.Text := scenes.Length
-        ? "Перед запуском проверьте, соответствует ли галочка «Minecraft открыт на меню Esc» состоянию игры."
+        ? "Режим меню Esc и интервал можно изменить в разделе «Параметры»."
         : "Список пуст. Введите название и строки отыгровки, затем нажмите «Сохранить»."
 }
 
@@ -1009,22 +1220,26 @@ ConvertLegacyScene(body, leaveLast) {
 
 LoadPreferences() {
     if !FileExist(prefsFile)
-        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1, Delay: 2, AutoUpdate: 1}
+        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1, Delay: 2, AutoUpdate: 1, Theme: "dark"}
     fields := StrSplit(RTrim(FileRead(prefsFile, "UTF-8"), "`r`n"), "`t")
-    if (fields.Length < 4 || fields.Length > 6) || !(fields[4] = "0" || fields[4] = "1")
+    if (fields.Length < 4 || fields.Length > 7) || !(fields[4] = "0" || fields[4] = "1")
         throw Error("Повреждён файл настроек.")
     delay := fields.Length >= 5 ? Integer(fields[5]) : 2
     if delay < 1 || delay > intervals.Length
         throw Error("Недопустимый интервал отправки.")
-    autoUpdate := fields.Length = 6 ? Integer(fields[6]) : 1
+    autoUpdate := fields.Length >= 6 ? Integer(fields[6]) : 1
     if autoUpdate != 0 && autoUpdate != 1
         throw Error("Недопустимая настройка автообновления.")
-    return {Menu: fields[1], Play: fields[2], Stop: fields[3], FromPause: Integer(fields[4]), Delay: delay, AutoUpdate: autoUpdate}
+    theme := fields.Length = 7 ? fields[7] : "dark"
+    if theme != "dark" && theme != "light"
+        throw Error("Недопустимая тема оформления.")
+    return {Menu: fields[1], Play: fields[2], Stop: fields[3], FromPause: Integer(fields[4]),
+        Delay: delay, AutoUpdate: autoUpdate, Theme: theme}
 }
 
 CommitPreferences(settings) {
     WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . settings.FromPause . "`t" . settings.Delay
-        . "`t" . settings.AutoUpdate . "`n")
+        . "`t" . settings.AutoUpdate . "`t" . settings.Theme . "`n")
 }
 
 CommitScenes(updated) {
