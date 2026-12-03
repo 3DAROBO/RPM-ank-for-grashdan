@@ -5,13 +5,20 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.1.0"
+appVersion := "4.2.0"
+if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
+    ApplyStagedUpdate()
+updateBoot := ReadUpdateBoot()
 releaseRepo := "3DAROBO/RPM-ank-for-grashdan"
 updateTrayLabel := "Проверить обновления"
 updateRequest := 0
 updateDeadline := 0
 updateInteractive := false
 updateReleaseUrl := ""
+updateMode := ""
+availableUpdate := 0
+stagedUpdate := ""
+autoUpdateLabel := "Устанавливать обновления автоматически"
 dataDir := A_AppData "\CivilRP"
 dataFile := dataDir "\scenes.tsv"
 prefsFile := dataDir "\preferences.tsv"
@@ -41,47 +48,51 @@ try {
     ExitApp()
 }
 
-app := Gui(, "Отыгровки гражданина — v" . appVersion)
-app.BackColor := "F2F5FA"
-app.MarginX := 24
-app.MarginY := 20
-app.SetFont("s21 w650 c162B40", "Segoe UI")
-app.AddText("xm ym w768 h42", "Отыгровки гражданина")
-app.SetFont("s10 norm c455B70")
-shortcutHint := app.AddText("xm y+2 w768 h24", "")
-app.SetFont("s11 w600 c162B40")
-app.AddText("xm y+18 w232 h25", "Мои отыгровки")
-app.AddText("x276 yp w516 h25", "Название")
-app.SetFont("s10 norm c13263A")
-sceneList := app.AddListBox("xm y+4 w232 h286")
-nameEdit := app.AddEdit("x276 yp w516 h28")
-app.SetFont("s11 w600 c162B40")
-app.AddText("x276 y+12 w516 h24", "Строки для отправки в чат")
-app.SetFont("s10 norm c13263A")
+app := Gui("+Resize +MinSize900x620", "CivilRP — v" . appVersion)
+app.BackColor := "EDF2F8"
+app.SetFont("s25 w700 c152A42", "Segoe UI")
+app.AddText("x24 y18 w180 h52", "CivilRP")
+app.SetFont("s10 norm c46617A")
+app.AddText("x160 y28 w300 h24", "Отыгровки для Minecraft Java")
+shortcutHint := app.AddText("x24 y75 w550 h32", "")
+app.SetFont("s12 w650 c152A42")
+app.AddText("x24 y116 w260 h25", "Мои отыгровки")
+app.AddText("x309 y116 w300 h25", "Редактор отыгровки")
+
+app.SetFont("s10 norm c152A42")
+sceneList := app.AddListBox("x24 y150 w260 h370")
+app.AddText("x309 y151 w300 h21", "Название")
+nameEdit := app.AddEdit("x309 y176 w643 h30")
+app.AddText("x309 y221 w390 h20", "Текст для игрового чата")
 ; Use the Windows rich edit control for multiline text.
 DllCall("LoadLibraryW", "Str", "Msftedit.dll", "Ptr")
-bodyEdit := app.AddCustom("ClassRICHEDIT50W x276 y+4 w516 h194 +0x00A11044")
+bodyEdit := app.AddCustom("ClassRICHEDIT50W x309 y247 w643 h200 +0x00A11044")
 SendMessage(0x445, 0, 1, bodyEdit.Hwnd)  ; EM_SETEVENTMASK, ENM_CHANGE
-app.SetFont("s9 norm c455B70")
-app.AddText("x276 y+5 w516 h34", "Поставь курсор на строку и нажми «В чат / Авто», чтобы переключить её режим.")
-markBtn := app.AddButton("x276 y+1 w158 h30", "В чат / Авто")
-app.AddText("x450 yp+7 w127 h24", "[в чат] — вручную")
-sceneKey := app.AddButton("x590 yp-7 w202 h30", "Бинд: без клавиши")
-fromPause := app.AddCheckbox("x276 y+10 w516 h24 Checked" . prefs.FromPause,
-    "Minecraft открыт на меню Esc")
-app.SetFont("s10 norm c13263A")
-newBtn := app.AddButton("xm y+14 w112 h34", "Добавить")
-deleteBtn := app.AddButton("x+8 yp w112 h34", "Удалить")
-saveBtn := app.AddButton("x276 yp w116 h34", "Сохранить")
-app.SetFont("s9 norm c455B70")
-app.AddText("x405 yp+8 w126 h24", "Интервал отправки")
-app.SetFont("s10 norm c13263A")
-delayChoice := app.AddDropDownList("x538 yp-6 w84 Choose" . prefs.Delay, ["0,8 с", "1,5 с", "2,5 с"])
-playBtn := app.AddButton("x+10 yp-2 w160 h34", "Воспроизвести")
-app.SetFont("s9 norm c455B70")
-status := app.AddText("xm y+15 w768 h38", "")
-settingsBtn := app.AddButton("x640 y24 w152 h34", "Горячие клавиши")
-updateBtn := app.AddButton("x454 y24 w174 h34", "Проверить обновления")
+app.SetFont("s9 norm c46617A")
+lineHint := app.AddText("x309 y457 w643 h25",
+    "Одна строка — одно сообщение. Отметка [в чат] оставляет строку для ручной отправки.")
+app.SetFont("s10 norm c152A42")
+markBtn := app.AddButton("x309 y490 w150 h32", "В чат / Авто")
+sceneKey := app.AddButton("x748 y490 w204 h32", "Бинд: без клавиши")
+fromPause := app.AddCheckbox("x309 y537 w360 h27 Checked" . prefs.FromPause, "Minecraft открыт на меню Esc")
+newBtn := app.AddButton("x24 y533 w125 h36", "Добавить")
+deleteBtn := app.AddButton("x159 y533 w125 h36", "Удалить")
+saveBtn := app.AddButton("x309 y576 w118 h36", "Сохранить")
+app.SetFont("s9 norm c46617A")
+intervalLabel := app.AddText("x544 y586 w127 h25", "Интервал отправки")
+app.SetFont("s10 norm c152A42")
+delayChoice := app.AddDropDownList("x675 y581 w84 Choose" . prefs.Delay, ["0,8 с", "1,5 с", "2,5 с"])
+playBtn := app.AddButton("x771 y576 w181 h36 Default", "Воспроизвести")
+app.SetFont("s9 norm c46617A")
+status := app.AddText("x24 y626 w928 h29", "")
+app.SetFont("s10 norm c152A42")
+settingsBtn := app.AddButton("x784 y23 w168 h34", "Горячие клавиши")
+updateBtn := app.AddButton("x598 y23 w174 h34", "Проверить обновления")
+autoUpdates := app.AddCheckbox("x598 y64 w354 h21 Checked" . (A_IsCompiled && prefs.AutoUpdate),
+    "Устанавливать обновления автоматически")
+autoUpdates.Enabled := A_IsCompiled
+app.SetFont("s9 norm c46617A")
+updateStatus := app.AddText("x598 y88 w354 h24", "Версия " . appVersion)
 
 sceneList.OnEvent("Change", OnSelect)
 nameEdit.OnEvent("Change", (*) => UpdateButtons())
@@ -91,6 +102,7 @@ fromPause.OnEvent("Click", SavePlaybackPreference.Bind("FromPause"))
 delayChoice.OnEvent("Change", SavePlaybackPreference.Bind("Delay"))
 settingsBtn.OnEvent("Click", ShowSettings)
 updateBtn.OnEvent("Click", UpdateAction)
+autoUpdates.OnEvent("Click", ToggleAutoUpdate)
 OnMessage(0x111, OnEditorCommand)
 newBtn.OnEvent("Click", NewScene)
 deleteBtn.OnEvent("Click", DeleteScene)
@@ -103,14 +115,29 @@ A_TrayMenu.Delete()
 A_TrayMenu.Add("Открыть меню", ShowMenu)
 A_TrayMenu.Add("Выход", ExitFromTray)
 A_TrayMenu.Insert("2&", updateTrayLabel, UpdateAction)
+if A_IsCompiled {
+    A_TrayMenu.Insert("3&", autoUpdateLabel, ToggleAutoUpdate)
+    RefreshAutoUpdateOption()
+}
 A_TrayMenu.Default := "Открыть меню"
 
 RegisterBindings()
-app.Show("w816 h613")
+app.Show("w976 h660" . (updateBoot.Hidden ? " Hide" : ""))
 UpdateList()
 LoadEditor(scenes.Length ? 1 : 0)
 SetIdleStatus()
-SetTimer(CheckForUpdate, -1200)
+OnExit(RemoveUnusedUpdate)
+if updateBoot.Helper {
+    if !updateBoot.SkipCheck
+        try FileAppend("ready", UpdateReadyPath(A_ScriptFullPath, updateBoot.Helper))
+    SetTimer(CleanUpdateStage, 500)
+}
+if updateBoot.SkipCheck
+    updateStatus.Text := "Обновление не установлено. Можно скачать его вручную."
+else {
+    SetTimer(CheckForUpdate, -1200)
+    SetTimer(() => CheckForUpdate(), 6 * 60 * 60 * 1000)
+}
 return
 
 #HotIf manualWindow && WinActive("ahk_id " . manualWindow)
@@ -124,8 +151,7 @@ UpdateAction(*) {
         try {
             Run(updateReleaseUrl)
         } catch Error {
-            ShowMenu()
-            status.Text := "Не удалось открыть страницу релиза в браузере."
+            updateStatus.Text := "Не удалось открыть страницу релиза."
         }
         return
     }
@@ -133,81 +159,308 @@ UpdateAction(*) {
     CheckForUpdate(true)
 }
 
+ToggleAutoUpdate(*) {
+    global prefs
+    updated := prefs.Clone()
+    updated.AutoUpdate := !prefs.AutoUpdate
+    try {
+        CommitPreferences(updated)
+        prefs := updated
+    } catch Error {
+        updateStatus.Text := "Не удалось сохранить настройку."
+    }
+    RefreshAutoUpdateOption()
+    if prefs.AutoUpdate && availableUpdate && !stagedUpdate
+        DownloadUpdate()
+}
+
+RefreshAutoUpdateOption() {
+    autoUpdates.Value := prefs.AutoUpdate
+    if prefs.AutoUpdate
+        A_TrayMenu.Check(autoUpdateLabel)
+    else
+        A_TrayMenu.Uncheck(autoUpdateLabel)
+}
+
 CheckForUpdate(interactive := false) {
-    global updateRequest, updateDeadline, updateInteractive
-    updateInteractive := updateInteractive || interactive
-    if interactive
-        status.Text := "Проверяю обновления на GitHub…"
+    global updateInteractive
+    if !updateRequest || updateMode = "check"
+        updateInteractive := updateInteractive || interactive
     if updateRequest
         return
+    if interactive
+        updateStatus.Text := "Проверяю GitHub…"
+    StartUpdateRequest("https://api.github.com/repos/" . releaseRepo . "/releases/latest", "check")
+}
 
+StartUpdateRequest(url, mode) {
+    global updateRequest, updateDeadline, updateMode
+    updateMode := mode
     request := 0
     try {
         request := ComObject("Msxml2.XMLHTTP.6.0")
         updateRequest := request
-        request.Open("GET", "https://api.github.com/repos/" . releaseRepo . "/releases/latest", true)
-        request.SetRequestHeader("Accept", "application/vnd.github+json")
+        request.Open("GET", url, true)
         request.SetRequestHeader("User-Agent", "CivilRP/" . appVersion)
+        if mode = "check"
+            request.SetRequestHeader("Accept", "application/vnd.github+json")
         request.Send()
-        updateDeadline := A_TickCount + 15000
-        SetTimer(PollRelease, 125)
+        updateDeadline := A_TickCount + 30000
+        SetTimer(PollUpdateRequest, 125)
     } catch Error {
-        CompleteUpdate(request, true)
+        FinishUpdateRequest(request, true)
     }
 }
 
-PollRelease() {
+PollUpdateRequest() {
     request := updateRequest
     try {
-        if request.ReadyState = 4 {
-            CompleteUpdate(request, false)
+        if request.ReadyState != 4 {
+            if A_TickCount < updateDeadline
+                return
+            request.Abort()
+            FinishUpdateRequest(request, true)
             return
         }
-        if A_TickCount < updateDeadline
-            return
-        request.Abort()
     } catch Error {
-        CompleteUpdate(request, true)
+        FinishUpdateRequest(request, true)
         return
     }
-    CompleteUpdate(request, true)
+    FinishUpdateRequest(request, false)
 }
 
-CompleteUpdate(request, failed) {
-    global updateRequest, updateInteractive, updateReleaseUrl, updateTrayLabel
-    SetTimer(PollRelease, 0)
+FinishUpdateRequest(request, failed) {
+    global updateRequest, updateInteractive, updateMode
+    SetTimer(PollUpdateRequest, 0)
+    mode := updateMode
     interactive := updateInteractive
-    updateInteractive := false
+    updateMode := ""
     updateRequest := 0
+    updateInteractive := false
 
     try {
         if failed
             throw Error("Нет ответа от GitHub.")
         if request.Status != 200
             throw Error("GitHub вернул HTTP " . request.Status . ".")
-        release := ReadReleaseTag(request.ResponseText)
+        if mode = "download"
+            StageUpdate(request.ResponseBody)
+        else
+            AcceptRelease(request.ResponseText, interactive)
     } catch Error as err {
-        if interactive
-            status.Text := "Проверка обновлений не удалась. " . err.Message
-        return
+        if interactive || mode = "download"
+            updateStatus.Text := mode = "download"
+                ? "Обновление не установлено. Можно скачать его вручную."
+                : "Проверка не удалась. " . err.Message
     }
+}
 
+AcceptRelease(response, interactive) {
+    global updateReleaseUrl, updateTrayLabel, availableUpdate
+    release := ReadReleaseTag(response)
     if !IsVersionNewer(release.Version, appVersion) {
         if interactive
-            status.Text := "Установлена актуальная версия v" . appVersion . "."
+            updateStatus.Text := "Установлена актуальная версия v" . appVersion . "."
         return
     }
 
     updateReleaseUrl := "https://github.com/" . releaseRepo . "/releases/tag/" . release.Tag
     label := "Открыть обновление " . release.Tag
-    A_TrayMenu.Rename(updateTrayLabel, label)
-    updateTrayLabel := label
-    updateBtn.Text := label
-    if interactive {
-        status.Text := "Доступна версия " . release.Tag . ". Нажмите «" . label . "», чтобы открыть GitHub."
-    } else {
-        TrayTip("Доступна версия " . release.Tag . ". Страница загрузки находится в меню значка.", "CivilRP")
+    if updateTrayLabel != label {
+        A_TrayMenu.Rename(updateTrayLabel, label)
+        updateTrayLabel := label
+        updateBtn.Text := label
     }
+    updateStatus.Text := "Доступна версия " . release.Tag . "."
+    if RegExMatch(response, "CivilRP-Update: ([0-9a-f]{40}) ([0-9a-f]{64})(?![0-9a-f])", &manifest) {
+        availableUpdate := {Commit: manifest[1], Hash: manifest[2], Tag: release.Tag}
+        if A_IsCompiled && prefs.AutoUpdate {
+            DownloadUpdate()
+            return
+        }
+    }
+    if !interactive
+        TrayTip("Доступна версия " . release.Tag . ". Страница загрузки находится в меню значка.", "CivilRP")
+}
+
+DownloadUpdate() {
+    if !A_IsCompiled || !prefs.AutoUpdate || !availableUpdate || updateRequest || stagedUpdate
+        return
+    updateStatus.Text := "Загружаю CivilRP " . availableUpdate.Tag . "…"
+    StartUpdateRequest("https://raw.githubusercontent.com/" . releaseRepo . "/" . availableUpdate.Commit . "/CivilRP.exe",
+        "download")
+}
+
+StageUpdate(body) {
+    global stagedUpdate
+    if !prefs.AutoUpdate
+        return
+    file := A_ScriptFullPath . ".update-" . ProcessExist() . ".exe"
+    try {
+        SaveVerifiedUpdate(body, availableUpdate.Hash, file)
+    } catch Error {
+        try FileDelete(file)
+        throw
+    }
+    stagedUpdate := file
+    updateStatus.Text := "Обновление готово. Жду завершения работы в редакторе."
+    SetTimer(InstallWhenIdle, 1000)
+}
+
+SaveVerifiedUpdate(body, expected, path) {
+    if ComObjType(body) != 0x2011
+        throw Error("GitHub не вернул файл обновления.")
+    array := ComObjValue(body)
+    if DllCall("OleAut32\SafeArrayGetLBound", "Ptr", array, "UInt", 1, "Int*", &lower := 0, "Int")
+        || DllCall("OleAut32\SafeArrayGetUBound", "Ptr", array, "UInt", 1, "Int*", &upper := 0, "Int")
+        throw Error("Не удалось прочитать файл обновления.")
+    length := upper - lower + 1
+    if length < 65536 || length > 16 * 1024 * 1024
+        throw Error("Недопустимый размер обновления.")
+    if DllCall("OleAut32\SafeArrayAccessData", "Ptr", array, "Ptr*", &bytes := 0, "Int")
+        throw Error("Не удалось прочитать файл обновления.")
+    try {
+        if NumGet(bytes, "UShort") != 0x5A4D || Sha256(bytes, length) != expected
+            throw Error("Файл обновления не прошёл проверку SHA-256.")
+        handle := FileOpen(path, "w")
+        try {
+            if handle.RawWrite(bytes, length) != length
+                throw Error("Не удалось записать файл обновления.")
+        } finally {
+            handle.Close()
+        }
+    } finally {
+        DllCall("OleAut32\SafeArrayUnaccessData", "Ptr", array, "Int")
+    }
+}
+
+Sha256(bytes, length) {
+    digest := Buffer(32)
+    digestLength := digest.Size
+    if !DllCall("Crypt32\CryptHashCertificate2", "WStr", "SHA256", "UInt", 0, "Ptr", 0,
+        "Ptr", bytes, "UInt", length, "Ptr", digest, "UInt*", &digestLength, "Int") || digestLength != 32
+        throw OSError()
+    hex := ""
+    Loop digestLength
+        hex .= Format("{:02x}", NumGet(digest, A_Index - 1, "UChar"))
+    return hex
+}
+
+InstallWhenIdle() {
+    global stagedUpdate
+    Critical("On")
+    if !prefs.AutoUpdate {
+        SetTimer(InstallWhenIdle, 0)
+        try FileDelete(stagedUpdate)
+        stagedUpdate := ""
+        updateStatus.Text := "Автоматическая установка отключена."
+        return
+    }
+    if playing || settingsOpen || captureOpen || HasDraft() || WinExist("ahk_class #32770 ahk_pid " . ProcessExist())
+        return
+
+    SetTimer(InstallWhenIdle, 0)
+    try {
+        mode := WinActive("ahk_id " . app.Hwnd) ? "show" : "hide"
+        Run(QuotedPath(stagedUpdate) . " --civilrp-apply " . ProcessExist() . " " . mode)
+        stagedUpdate := ""
+        ExitApp()
+    } catch Error {
+        try FileDelete(stagedUpdate)
+        stagedUpdate := ""
+        updateStatus.Text := "Обновление не установлено. Можно скачать его вручную."
+    }
+}
+
+RemoveUnusedUpdate(*) {
+    if stagedUpdate
+        try FileDelete(stagedUpdate)
+}
+
+QuotedPath(path) {
+    return '"' . path . '"'
+}
+
+ReadUpdateBoot() {
+    boot := {Helper: 0, Parent: 0, Hidden: false, SkipCheck: false}
+    if A_Args.Length = 4 && (A_Args[1] = "--civilrp-finish" || A_Args[1] = "--civilrp-skip-update")
+        && A_Args[2] ~= "^[1-9][0-9]{0,9}$" && A_Args[3] ~= "^[1-9][0-9]{0,9}$" {
+        boot.Helper := Integer(A_Args[2])
+        boot.Parent := Integer(A_Args[3])
+        boot.Hidden := A_Args[4] = "hide"
+        boot.SkipCheck := A_Args[1] = "--civilrp-skip-update"
+    }
+    return boot
+}
+
+UpdateReadyPath(target, helperPid) {
+    return target . ".ready-" . helperPid
+}
+
+CleanUpdateStage() {
+    if ProcessExist(updateBoot.Helper)
+        return
+    SetTimer(CleanUpdateStage, 0)
+    try FileDelete(A_ScriptFullPath . ".update-" . updateBoot.Parent . ".exe")
+}
+
+ApplyStagedUpdate() {
+    if A_Args.Length != 3 || !(A_Args[2] ~= "^[1-9][0-9]{0,9}$")
+        || !(A_Args[3] = "show" || A_Args[3] = "hide")
+        || !RegExMatch(A_ScriptFullPath, "i)^(.*\.exe)\.update-([1-9][0-9]{0,9})\.exe$", &name)
+        || name[2] != A_Args[2]
+        ExitApp(1)
+
+    target := name[1]
+    parentPid := Integer(A_Args[2])
+    if ProcessWaitClose(parentPid, 15)
+        ExitApp(1)
+    helperPid := ProcessExist()
+    backup := target . ".backup-" . helperPid
+    replacement := target . ".swap-" . helperPid
+    readyFile := UpdateReadyPath(target, helperPid)
+    launchedPid := 0
+    replaced := false
+    try {
+        FileCopy(target, backup)
+        FileCopy(A_ScriptFullPath, replacement)
+        ReplaceUpdateFile(replacement, target)
+        replaced := true
+        Run(QuotedPath(target) . " --civilrp-finish " . helperPid . " " . parentPid . " " . A_Args[3], , , &launchedPid)
+        deadline := A_TickCount + 12000
+        while !FileExist(readyFile) {
+            if !ProcessExist(launchedPid) || A_TickCount >= deadline
+                throw Error("Новая версия не запустилась.")
+            Sleep(100)
+        }
+        try FileDelete(backup)
+        try FileDelete(readyFile)
+    } catch Error {
+        try {
+            if replaced {
+                if launchedPid && ProcessExist(launchedPid) {
+                    ProcessClose(launchedPid)
+                    ProcessWaitClose(launchedPid, 5)
+                }
+                ReplaceUpdateFile(backup, target)
+            }
+            if !replaced && FileExist(backup)
+                try FileDelete(backup)
+            Run(QuotedPath(target) . " --civilrp-skip-update " . helperPid . " " . parentPid . " " . A_Args[3])
+        } catch Error as err {
+            MsgBox("Обновление прервано. Резервная копия находится рядом с CivilRP.exe.`n" . err.Message,
+                "CivilRP", "Icon!")
+        }
+    } finally {
+        if FileExist(replacement)
+            try FileDelete(replacement)
+    }
+    ExitApp()
+}
+
+ReplaceUpdateFile(source, target) {
+    if !DllCall("MoveFileExW", "Str", source, "Str", target, "UInt", 0x9, "Int")
+        throw OSError()
 }
 
 ReadReleaseTag(response) {
@@ -499,9 +752,32 @@ HideToTray(*) {
     return true
 }
 
-OnWindowSize(window, minMax, *) {
-    if minMax = -1
+OnWindowSize(window, minMax, width, height) {
+    if minMax = -1 {
         window.Hide()
+        return
+    }
+    lift := height - 660
+    right := width - 976
+    sceneList.Move(, , , 370 + lift)
+    nameEdit.Move(, , 643 + right)
+    bodyEdit.Move(, , 643 + right, 200 + lift)
+    lineHint.Move(, 457 + lift, 643 + right)
+    markBtn.Move(, 490 + lift)
+    sceneKey.Move(748 + right, 490 + lift)
+    fromPause.Move(, 537 + lift)
+    newBtn.Move(, 533 + lift)
+    deleteBtn.Move(, 533 + lift)
+    saveBtn.Move(, 576 + lift)
+    intervalLabel.Move(544 + right, 586 + lift)
+    delayChoice.Move(675 + right, 581 + lift)
+    playBtn.Move(771 + right, 576 + lift)
+    status.Move(, 626 + lift, 928 + right)
+    settingsBtn.Move(784 + right)
+    updateBtn.Move(598 + right)
+    autoUpdates.Move(598 + right)
+    updateStatus.Move(598 + right)
+    shortcutHint.Move(, , 550 + right)
 }
 
 ExitFromTray(*) {
@@ -733,18 +1009,22 @@ ConvertLegacyScene(body, leaveLast) {
 
 LoadPreferences() {
     if !FileExist(prefsFile)
-        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1, Delay: 2}
+        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1, Delay: 2, AutoUpdate: 1}
     fields := StrSplit(RTrim(FileRead(prefsFile, "UTF-8"), "`r`n"), "`t")
-    if (fields.Length != 4 && fields.Length != 5) || !(fields[4] = "0" || fields[4] = "1")
+    if (fields.Length < 4 || fields.Length > 6) || !(fields[4] = "0" || fields[4] = "1")
         throw Error("Повреждён файл настроек.")
-    delay := fields.Length = 5 ? Integer(fields[5]) : 2
+    delay := fields.Length >= 5 ? Integer(fields[5]) : 2
     if delay < 1 || delay > intervals.Length
         throw Error("Недопустимый интервал отправки.")
-    return {Menu: fields[1], Play: fields[2], Stop: fields[3], FromPause: Integer(fields[4]), Delay: delay}
+    autoUpdate := fields.Length = 6 ? Integer(fields[6]) : 1
+    if autoUpdate != 0 && autoUpdate != 1
+        throw Error("Недопустимая настройка автообновления.")
+    return {Menu: fields[1], Play: fields[2], Stop: fields[3], FromPause: Integer(fields[4]), Delay: delay, AutoUpdate: autoUpdate}
 }
 
 CommitPreferences(settings) {
-    WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . settings.FromPause . "`t" . settings.Delay . "`n")
+    WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . settings.FromPause . "`t" . settings.Delay
+        . "`t" . settings.AutoUpdate . "`n")
 }
 
 CommitScenes(updated) {
