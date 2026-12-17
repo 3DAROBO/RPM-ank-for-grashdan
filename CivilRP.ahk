@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.3.0"
+appVersion := "4.4.0"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 updateBoot := ReadUpdateBoot()
@@ -30,6 +30,10 @@ modifiers := Map("^", "Ctrl", "!", "Alt", "+", "Shift", "#", "Win")
 captureOpen := false
 draftKey := ""
 
+folders := [{Name: "Без папки", Key: ""}]
+currentFolder := 1
+visibleScenes := []
+quick := 0
 scenes := []
 registered := []
 manualWindow := 0
@@ -72,10 +76,18 @@ sectionTitle := app.AddText("x226 y20 w650 h44", "Отыгровки")
 app.SetFont("s10 norm", "Segoe UI")
 shortcutHint := app.AddText("x227 y75 w792 h23", "")
 app.SetFont("s11 w650", "Segoe UI")
-libraryTitle := app.AddText("x226 y118 w222 h26", "Мои отыгровки")
+libraryTitle := app.AddText("x226 y118 w222 h26", "Папка")
 nameLabel := app.AddText("x472 y118 w375 h26", "Название")
 app.SetFont("s10 norm", "Segoe UI")
-sceneList := app.AddListBox("x226 y150 w222 h378")
+folderBtn := AddStyledButton("x226 y150 w222 h34", "")
+folderBtn.OnEvent("Click", FolderMenu)
+createFolder := AddStyledButton("x226 y190 w106 h32", "+ Папка")
+editFolder := AddStyledButton("x340 y190 w108 h32", "Бинд / Имя")
+createFolder.OnEvent("Click", FolderDialog.Bind(true))
+editFolder.OnEvent("Click", FolderDialog.Bind(false))
+moveBtn := AddStyledButton("x226 y582 w222 h35", "Перенести в папку…")
+moveBtn.OnEvent("Click", MoveMenu)
+sceneList := app.AddListBox("x226 y232 w222 h296")
 nameEdit := app.AddEdit("x472 y150 w556 h30")
 bodyLabel := app.AddText("x472 y192 w390 h23", "Текст для игрового чата")
 DllCall("LoadLibraryW", "Str", "Msftedit.dll", "Ptr")
@@ -124,7 +136,7 @@ for index, caption in ["0,8 с", "1,5 с", "2,5 с"] {
 }
 
 sectionControls := Map(
-    "scenes", [libraryTitle, nameLabel, bodyLabel, sceneList, nameEdit, bodyEdit, lineHint, markBtn, sceneKey,
+    "scenes", [folderBtn, createFolder, editFolder, moveBtn, libraryTitle, nameLabel, bodyLabel, sceneList, nameEdit, bodyEdit, lineHint, markBtn, sceneKey,
         newBtn, deleteBtn, saveBtn, playBtn, status, shortcutHint],
     "options", [themeLabel, themeBtn, playOptionsLabel, intervalLabel, fromPause, updatesLabel, autoUpdates, intervalButtons*],
     "about", [aboutHeading, aboutText, aboutLink])
@@ -169,8 +181,7 @@ ShowSection("scenes")
 RegisterBindings()
 app.Show("w1052 h660" . (updateBoot.Hidden ? " Hide" : ""))
 RedrawTheme()
-UpdateList()
-LoadEditor(scenes.Length ? 1 : 0)
+ShowFolder(scenes.Length ? scenes[1].Folder : 1)
 SetIdleStatus()
 OnExit(RemoveUnusedUpdate)
 if updateBoot.Helper {
@@ -402,7 +413,7 @@ InstallWhenIdle() {
         updateStatus.Text := "Автоматическая установка отключена."
         return
     }
-    if playing || settingsOpen || captureOpen || HasDraft() || WinExist("ahk_class #32770 ahk_pid " . ProcessExist())
+    if quick || playing || settingsOpen || captureOpen || HasDraft() || WinExist("ahk_class #32770 ahk_pid " . ProcessExist())
         return
 
     SetTimer(InstallWhenIdle, 0)
@@ -526,7 +537,7 @@ IsVersionNewer(latest, current) {
 }
 
 GameHotkeys(*) {
-    return !playing && !settingsOpen && !captureOpen && IsGame(WinExist("A"))
+    return !quick && !playing && !settingsOpen && !captureOpen && IsGame(WinExist("A"))
 }
 
 StopHotkey(*) {
@@ -662,12 +673,18 @@ SetKeyChoice(choices, field, button, key) {
     button.Text := KeyLabel(key)
 }
 
-ValidateBindings(settings, library) {
+ValidateBindings(settings, library, groups := unset) {
+    if !IsSet(groups)
+        groups := folders
     used := Map()
     used.CaseSense := "Off"
     for binding in [[settings.Menu, "Открыть меню"], [settings.Play, "Воспроизвести выбранное"],
         [settings.Stop, "Остановить"]] {
         ValidateKey(binding[1], binding[2], used, binding[2] = "Остановить")
+    }
+    for folder in groups {
+        if folder.Key != ""
+            ValidateKey(folder.Key, "Папка " . folder.Name, used)
     }
     for scene in library {
         if scene.Key != ""
@@ -701,6 +718,12 @@ RegisterBindings() {
         }
     }
 
+    for i, folder in folders {
+        if folder.Key != "" {
+            Hotkey(folder.Key, OpenQuick.Bind(i), "On")
+            registered.Push(folder.Key)
+        }
+    }
     HotIf(StopHotkey)
     static previousStop := ""
     if previousStop != ""
@@ -799,6 +822,7 @@ PlaySaved(index, *) {
 }
 
 ShowMenu(*) {
+    CloseQuick()
     global gameWindow
     if playing || settingsOpen || captureOpen
         return
@@ -824,7 +848,8 @@ OnWindowSize(window, minMax, width, height) {
     sidebar.Move(, , , height)
     updateBtn.Move(, 568 + lift)
     updateStatus.Move(, 615 + lift)
-    sceneList.Move(, , , 378 + lift)
+    sceneList.Move(, , , 296 + lift)
+    moveBtn.Move(, 582 + lift)
     nameEdit.Move(, , 556 + right)
     bodyEdit.Move(, , 556 + right, 254 + lift)
     lineHint.Move(, 481 + lift, 556 + right)
@@ -1005,15 +1030,24 @@ ExitFromTray(*) {
 }
 
 UpdateList() {
+    global visibleScenes
+    visibleScenes := []
     sceneList.Delete()
-    for scene in scenes
-        sceneList.Add([scene.Name])
+    for i, scene in scenes {
+        if scene.Folder = currentFolder {
+            visibleScenes.Push(i)
+            sceneList.Add([scene.Name])
+        }
+    }
+    folder := folders[currentFolder]
+    folderBtn.Text := (StrLen(folder.Name) > 20 ? SubStr(folder.Name, 1, 19) . "…" : folder.Name) . "   ..."
+    libraryTitle.Text := "Папка" . (folder.Key != "" ? "   ·   " . KeyLabel(folder.Key) : "")
 }
 
 LoadEditor(index) {
     global selected
     selected := index
-    sceneList.Choose(index)
+    sceneList.Choose(SceneRow(index))
     nameEdit.Value := index ? scenes[index].Name : ""
     bodyEdit.Text := index ? StrReplace(scenes[index].Body, "`n", "`r`n") : ""
     SetSceneKey(index ? scenes[index].Key : "")
@@ -1062,13 +1096,14 @@ HasDraft() {
 }
 
 UpdateButtons() {
+    moveBtn.Enabled := !playing && selected != 0 && folders.Length > 1
     saveBtn.Enabled := !playing && HasDraft()
     deleteBtn.Enabled := !playing && selected != 0
     playBtn.Enabled := !playing && Trim(bodyEdit.Text, " `t`r`n") != ""
 }
 
 SetIdleStatus() {
-    status.Text := scenes.Length
+    status.Text := visibleScenes.Length
         ? "Режим меню Esc и интервал можно изменить в разделе «Параметры»."
         : "Список пуст. Введите название и строки отыгровки, затем нажмите «Сохранить»."
 }
@@ -1084,14 +1119,14 @@ CanLeaveDraft() {
 }
 
 OnSelect(*) {
-    target := sceneList.Value
+    target := sceneList.Value ? visibleScenes[sceneList.Value] : 0
     if !target || target = selected
         return
     if CanLeaveDraft() {
         LoadEditor(target)
         SetIdleStatus()
     } else {
-        sceneList.Choose(selected)
+        sceneList.Choose(SceneRow(selected))
     }
 }
 
@@ -1115,7 +1150,7 @@ SaveScene(*) {
 
     updated := scenes.Clone()
     index := selected
-    scene := {Name: name, Body: body, Key: draftKey}
+    scene := {Name: name, Body: body, Key: draftKey, Folder: currentFolder}
     if index {
         updated[index] := scene
     } else {
@@ -1152,9 +1187,9 @@ DeleteScene(*) {
         return
     scenes := updated
     RegisterBindings()
-    index := Min(selected, scenes.Length)
+    row := SceneRow(selected)
     UpdateList()
-    LoadEditor(index)
+    LoadEditor(visibleScenes.Length ? visibleScenes[Min(row, visibleScenes.Length)] : 0)
     SetIdleStatus()
 }
 
@@ -1171,10 +1206,31 @@ DecodeField(value) {
 }
 
 LoadScenes() {
+    global folders
     if !FileExist(dataFile)
         return []
     rows := StrSplit(FileRead(dataFile, "UTF-8"), "`n", "`r")
     header := rows.RemoveAt(1)
+    if header = "CivilRP 4" {
+        groups := []
+        items := []
+        for row in rows {
+            if row = ""
+                continue
+            fields := StrSplit(row, "`t")
+            if fields.Length = 3 && fields[1] = "F" && fields[2] != ""
+                groups.Push({Name: DecodeField(fields[2]), Key: fields[3]})
+            else if fields.Length = 5 && fields[1] = "S" && fields[2] != "" && fields[3] != ""
+                && IsInteger(fields[5]) && fields[5] >= 1 && fields[5] <= groups.Length
+                items.Push({Name: DecodeField(fields[2]), Body: DecodeField(fields[3]), Key: fields[4], Folder: Integer(fields[5])})
+            else
+                throw Error("Повреждены данные папок или отыгровок.")
+        }
+        if !groups.Length
+            throw Error("Отсутствует список папок.")
+        folders := groups
+        return items
+    }
     if header != "CivilRP 1" && header != "CivilRP 2" && header != "CivilRP 3"
         throw Error("Неизвестный формат файла отыгровок.")
     version := Integer(SubStr(header, -1))
@@ -1194,7 +1250,7 @@ LoadScenes() {
         } else if version = 3 {
             key := fields[3]
         }
-        loaded.Push({Name: DecodeField(fields[1]), Body: body, Key: key})
+        loaded.Push({Name: DecodeField(fields[1]), Body: body, Key: key, Folder: 1})
     }
     return loaded
 }
@@ -1242,11 +1298,17 @@ CommitPreferences(settings) {
         . "`t" . settings.AutoUpdate . "`t" . settings.Theme . "`n")
 }
 
-CommitScenes(updated) {
-    text := "CivilRP 3`n"
+CommitScenes(updated, groups := unset) {
+    if !IsSet(groups)
+        groups := folders
+    text := "CivilRP 4`n"
+    for folder in groups
+        text .= "F`t" . EncodeField(folder.Name) . "`t" . folder.Key . "`n"
     for scene in updated
-        text .= EncodeField(scene.Name) . "`t" . EncodeField(scene.Body) . "`t" . scene.Key . "`n"
+        text .= "S`t" . EncodeField(scene.Name) . "`t" . EncodeField(scene.Body) . "`t" . scene.Key . "`t" . scene.Folder . "`n"
     try {
+        if FileExist(dataFile) && !FileExist(dataFile . ".pre44") && SubStr(FileRead(dataFile, "UTF-8"), 1, 9) != "CivilRP 4"
+            FileCopy(dataFile, dataFile . ".pre44")
         WriteData(dataFile, text)
         return true
     } catch Error as err {
@@ -1448,3 +1510,256 @@ RequestStop(*) {
     global stopRequested
     stopRequested := true
 }
+
+SceneRow(index) {
+    for row, id in visibleScenes
+        if id = index
+            return row
+    return 0
+}
+
+ShowFolder(i, index := 0) {
+    global currentFolder
+    currentFolder := i
+    UpdateList()
+    LoadEditor(index ? index : (visibleScenes.Length ? visibleScenes[1] : 0))
+    SetIdleStatus()
+}
+
+FolderMenu(*) {
+    ChooseFolder(false)
+}
+
+MoveMenu(*) {
+    ChooseFolder(true)
+}
+
+ChooseFolder(moving) {
+    choices := Menu()
+    for i, folder in folders {
+        label := i . ". " . StrReplace(folder.Name, "&", "&&")
+        choices.Add(label, SelectFolder.Bind(i, moving))
+        if i = currentFolder {
+            choices.Check(label)
+            choices.Disable(label)
+        }
+    }
+    choices.Show()
+}
+
+SelectFolder(i, moving, *) {
+    global scenes
+    if !CanLeaveDraft()
+        return
+    if !moving {
+        ShowFolder(i)
+        return
+    }
+    if !selected
+        return
+    updated := scenes.Clone()
+    updated[selected] := scenes[selected].Clone()
+    updated[selected].Folder := i
+    if CommitScenes(updated) {
+        scenes := updated
+        ShowFolder(i, selected)
+    }
+}
+
+FolderDialog(adding, *) {
+    global settingsOpen
+    if settingsOpen || playing || !CanLeaveDraft()
+        return
+    settingsOpen := true
+    id := adding ? folders.Length + 1 : currentFolder
+    draft := adding ? {Name: "", Key: ""} : folders[id].Clone()
+    dialog := Gui("+Owner" . app.Hwnd . " -MinimizeBox -MaximizeBox", adding ? "Новая папка" : "Настройки папки")
+    dialog.SetFont("s10", "Segoe UI")
+    dialog.AddText("w370", "Название папки")
+    field := dialog.AddEdit("xm w370 Limit32", draft.Name)
+    field.Enabled := id != 1
+    dialog.AddText("xm y+16 w370", "Бинд для открытия списка в Minecraft")
+    button := dialog.AddButton("xm w370 h34", KeyLabel(draft.Key))
+    button.OnEvent("Click", (*) => CaptureKey(dialog, Assign, true))
+    dialog.AddButton("xm y+22 w114 h32 Default", "Сохранить").OnEvent("Click", Save)
+    dialog.AddButton("x+8 yp w108 h32", "Отмена").OnEvent("Click", Cancel)
+    if !adding && id > 1
+        dialog.AddButton("x+14 yp w126 h32", "Удалить папку").OnEvent("Click", Remove)
+    dialog.OnEvent("Close", Cancel)
+    dialog.OnEvent("Escape", Cancel)
+    ApplyDialogTheme(dialog)
+    field.Opt("+Background" . palette.Input)
+    field.SetFont("c" . palette.Text)
+    app.Opt("+Disabled")
+    dialog.Show()
+
+    Assign(key) {
+        draft.Key := key
+        button.Text := KeyLabel(key)
+    }
+
+    Cancel(*) {
+        CloseSettings(dialog)
+    }
+
+    Save(*) {
+        global folders
+        draft.Name := Trim(field.Value, " `t")
+        if draft.Name = "" {
+            MsgBox("Введите название папки.", "CivilRP", "Owner" . dialog.Hwnd)
+            return
+        }
+        for i, item in folders {
+            if i != id && item.Name = draft.Name {
+                MsgBox("Папка с таким названием уже есть.", "CivilRP", "Owner" . dialog.Hwnd)
+                return
+            }
+        }
+        groups := folders.Clone()
+        if adding
+            groups.Push(draft)
+        else
+            groups[id] := draft
+        try ValidateBindings(prefs, scenes, groups)
+        catch Error as err {
+            MsgBox(err.Message, "CivilRP", "Icon! Owner" . dialog.Hwnd)
+            return
+        }
+        if CommitScenes(scenes, groups) {
+            folders := groups
+            RegisterBindings()
+            Cancel()
+            ShowFolder(id, adding ? 0 : selected)
+        }
+    }
+
+    Remove(*) {
+        global folders, scenes
+        if MsgBox("Удалить папку «" . folders[id].Name . "»? Отыгровки перейдут в «Без папки».",
+            "CivilRP", "YesNo Default2 Owner" . dialog.Hwnd) != "Yes"
+            return
+        groups := folders.Clone()
+        groups.RemoveAt(id)
+        updated := []
+        for scene in scenes {
+            item := scene.Clone()
+            if item.Folder >= id
+                item.Folder := item.Folder = id ? 1 : item.Folder - 1
+            updated.Push(item)
+        }
+        if CommitScenes(updated, groups) {
+            folders := groups
+            scenes := updated
+            RegisterBindings()
+            Cancel()
+            ShowFolder(1, selected)
+        }
+    }
+}
+
+; The overlay never activates, so Minecraft keeps keyboard focus.
+OpenQuick(i, *) {
+    global quick, gameWindow
+    hwnd := WinExist("A")
+    if !IsGame(hwnd) || quick || playing
+        return
+    gameWindow := hwnd
+    ids := []
+    for index, scene in scenes
+        if scene.Folder = i
+            ids.Push(index)
+    ; Wait for release so a held digit cannot immediately pick a row.
+    trigger := RegExReplace(folders[i].Key, "^[!^+#]+")
+    if !KeyWait(trigger, "T3") || !WinActive("ahk_id " . hwnd) || playing || quick
+        return
+    panel := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000", "CivilRP — " . folders[i].Name)
+    panel.BackColor := palette.Root
+    panel.MarginX := 12
+    panel.MarginY := 12
+    panel.SetFont("s12 w650 c" . palette.Text, "Segoe UI")
+    panel.AddText("xm w328 h28 +0x8000 +0x80", folders[i].Name)
+    panel.SetFont("s10 norm c" . palette.Text)
+    rows := []
+    if !ids.Length
+        panel.AddText("xm y+8 w328 h32", "В этой папке пока нет отыгровок.")
+    Loop Min(ids.Length, 9) {
+        row := panel.AddText("xm y+3 w328 h32 +0x200 +0x8000 +0x80 Background" . palette.Input)
+        row.OnEvent("Click", PickQuick.Bind(A_Index))
+        rows.Push(row)
+    }
+    panel.SetFont("s9 c" . palette.Muted)
+    hint := panel.AddText("xm y+12 w328 h22", "")
+    quick := {Panel: panel, Ids: ids, Rows: rows, Hint: hint, Pos: 1, Start: 1, Game: hwnd}
+    DrawQuick()
+    WinGetClientPos(&x, &y, &w, &h, "ahk_id " . hwnd)
+    panel.Show("Hide AutoSize")
+    panel.GetPos(,, &pw, &ph)
+    panel.Show("NA x" . (x + Max(0, (w - pw) // 2)) . " y" . (y + Max(0, (h - ph) // 2)))
+    SetTimer(CheckQuick, 80)
+}
+
+DrawQuick(step := 0) {
+    if !quick
+        return
+    q := quick
+    count := q.Ids.Length
+    if !count {
+        q.Hint.Text := "Esc   Закрыть"
+        return
+    }
+    q.Pos := Mod(q.Pos - 1 + step + count, count) + 1
+    q.Start := ((q.Pos - 1) // 9) * 9 + 1
+    for n, row in q.Rows {
+        i := q.Start + n - 1
+        active := i = q.Pos
+        row.Opt("+Background" . (active ? palette.Primary : palette.Input))
+        row.SetFont(active ? "cFFFFFF" : "c" . palette.Text)
+        row.Text := i > count ? "" : "   " . n . "     " . scenes[q.Ids[i]].Name
+        row.Redraw()
+    }
+    q.Hint.Text := "Стрелки   ·   Enter запуск   ·   Esc выход     " . q.Pos . "/" . count
+}
+
+CheckQuick() {
+    if quick && !WinActive("ahk_id " . quick.Game)
+        CloseQuick()
+}
+
+CloseQuick(*) {
+    global quick
+    if !quick
+        return
+    SetTimer(CheckQuick, 0)
+    panel := quick.Panel
+    quick := 0
+    panel.Destroy()
+}
+
+PickQuick(number := 0, *) {
+    if !quick
+        return
+    q := quick
+    i := number ? q.Start + number - 1 : q.Pos
+    if i > q.Ids.Length
+        return
+    CloseQuick()
+    if WinActive("ahk_id " . q.Game)
+        PlaySaved(q.Ids[i])
+}
+
+#HotIf quick && WinActive("ahk_id " . quick.Game)
+Up::DrawQuick(-1)
+Down::DrawQuick(1)
+Esc::CloseQuick()
+Enter::PickQuick()
+NumpadEnter::PickQuick()
+1::PickQuick(1)
+2::PickQuick(2)
+3::PickQuick(3)
+4::PickQuick(4)
+5::PickQuick(5)
+6::PickQuick(6)
+7::PickQuick(7)
+8::PickQuick(8)
+9::PickQuick(9)
+#HotIf
