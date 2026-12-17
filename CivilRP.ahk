@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.4.1"
+appVersion := "4.4.2"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 updateBoot := ReadUpdateBoot()
@@ -1657,7 +1657,7 @@ FolderDialog(adding, *) {
     }
 }
 
-; Request no activation, but also handle Windows giving focus to the picker.
+; Use a separate foreground picker. The main editor stays hidden.
 OpenQuick(i, *) {
     global quick, gameWindow
     hwnd := WinExist("A")
@@ -1668,11 +1668,16 @@ OpenQuick(i, *) {
     for index, scene in scenes
         if scene.Folder = i
             ids.Push(index)
-    ; Wait for release so a held digit cannot immediately pick a row.
+    ; Only wait when auto-repeat could immediately choose or cancel a row.
     trigger := RegExReplace(folders[i].Key, "^[!^+#]+")
-    if !KeyWait(trigger, "T3") || !WinActive("ahk_id " . hwnd) || playing || quick
+    if trigger ~= "i)^([1-9]|sc001|sc01C|sc11C)$"
+        KeyWait(trigger)
+    if !WinActive("ahk_id " . hwnd) || playing || quick
         return
-    panel := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000", "CivilRP — " . folders[i].Name)
+    panel := Gui("+AlwaysOnTop -MinimizeBox -MaximizeBox", "CivilRP — " . folders[i].Name)
+    panel.OnEvent("Close", CloseQuick)
+    panel.OnEvent("Escape", CloseQuick)
+    SetCaptionTheme(panel)
     panel.BackColor := palette.Root
     panel.MarginX := 12
     panel.MarginY := 12
@@ -1689,13 +1694,15 @@ OpenQuick(i, *) {
     }
     panel.SetFont("s9 c" . palette.Muted)
     hint := panel.AddText("xm y+12 w328 h22", "")
-    quick := {Panel: panel, Ids: ids, Rows: rows, Hint: hint, Pos: 1, Start: 1, Game: hwnd}
+    Critical("On")
+    app.Hide()
+    quick := {Panel: panel, Ids: ids, Rows: rows, Hint: hint, Pos: 1, Start: 1, Game: hwnd, Misses: 0}
     DrawQuick()
     try {
-        panel.Show("Hide AutoSize")
-        PlaceQuick(quick)
-        DllCall("RedrawWindow", "Ptr", panel.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x185)
-        SetTimer(CheckQuick, 150)
+        panel.Show("AutoSize Center")
+        try PlaceQuick(quick)
+        WinActivate(panel.Hwnd)
+        SetTimer(CheckQuick, 200)
     } catch Error {
         CloseQuick()
         TrayTip("Не удалось показать список. Попробуйте оконный режим Minecraft.", "CivilRP")
@@ -1756,21 +1763,15 @@ DrawQuick(step := 0) {
 CheckQuick() {
     if !quick
         return
-    if !QuickActive() || !IsGame(quick.Game) {
+    if !IsGame(quick.Game) {
         CloseQuick()
         return
     }
-    if WinActive("ahk_id " . quick.Game) {
-        try {
-            if WinGetMinMax(quick.Game) = -1 {
-                CloseQuick()
-                return
-            }
-            PlaceQuick(quick)
-        } catch Error {
-            CloseQuick()
-        }
-    }
+    ; Ignore transient focus changes while Windows switches foreground windows.
+    if QuickActive()
+        quick.Misses := 0
+    else if ++quick.Misses >= 4
+        CloseQuick()
 }
 
 CloseQuick(*) {
@@ -1782,8 +1783,12 @@ CloseQuick(*) {
     restore := WinActive("ahk_id " . q.Panel.Hwnd)
     quick := 0
     q.Panel.Destroy()
-    if restore && IsGame(q.Game)
-        try WinActivate("ahk_id " . q.Game)
+    if restore && IsGame(q.Game) {
+        try {
+            WinActivate(q.Game)
+            WinWaitActive(q.Game, , 1)
+        }
+    }
 }
 
 PickQuick(number := 0, *) {

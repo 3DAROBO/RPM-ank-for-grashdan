@@ -6,7 +6,7 @@
 
 **[Скачать CivilRP для Windows →](https://github.com/3DAROBO/RPM-ank-for-grashdan/releases/latest)**
 
-1. На странице релиза нажмите **«Скачать civirp-4.4.1.zip»**.
+1. На странице релиза нажмите **«Скачать civirp-4.4.2.zip»**.
 2. Распакуйте архив в отдельную папку.
 3. Дважды щёлкните по **`CivilRP.exe`** в распакованной папке. AutoHotkey уже встроен в программу.
 
