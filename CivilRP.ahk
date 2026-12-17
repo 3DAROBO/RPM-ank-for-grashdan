@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.4.0"
+appVersion := "4.4.1"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 updateBoot := ReadUpdateBoot()
@@ -1657,7 +1657,7 @@ FolderDialog(adding, *) {
     }
 }
 
-; The overlay never activates, so Minecraft keeps keyboard focus.
+; Request no activation, but also handle Windows giving focus to the picker.
 OpenQuick(i, *) {
     global quick, gameWindow
     hwnd := WinExist("A")
@@ -1691,11 +1691,44 @@ OpenQuick(i, *) {
     hint := panel.AddText("xm y+12 w328 h22", "")
     quick := {Panel: panel, Ids: ids, Rows: rows, Hint: hint, Pos: 1, Start: 1, Game: hwnd}
     DrawQuick()
-    WinGetClientPos(&x, &y, &w, &h, "ahk_id " . hwnd)
-    panel.Show("Hide AutoSize")
-    panel.GetPos(,, &pw, &ph)
-    panel.Show("NA x" . (x + Max(0, (w - pw) // 2)) . " y" . (y + Max(0, (h - ph) // 2)))
-    SetTimer(CheckQuick, 80)
+    try {
+        panel.Show("Hide AutoSize")
+        PlaceQuick(quick)
+        DllCall("RedrawWindow", "Ptr", panel.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x185)
+        SetTimer(CheckQuick, 150)
+    } catch Error {
+        CloseQuick()
+        TrayTip("Не удалось показать список. Попробуйте оконный режим Minecraft.", "CivilRP")
+    }
+}
+
+PlaceQuick(q) {
+    WinGetClientPos(&x, &y, &w, &h, "ahk_id " . q.Game)
+    ; Use physical window bounds for both windows, including monitors left of the primary.
+    bounds := Buffer(16)
+    if !DllCall("GetWindowRect", "Ptr", q.Panel.Hwnd, "Ptr", bounds)
+        throw OSError()
+    pw := NumGet(bounds, 8, "Int") - NumGet(bounds, 0, "Int")
+    ph := NumGet(bounds, 12, "Int") - NumGet(bounds, 4, "Int")
+    monitor := DllCall("MonitorFromWindow", "Ptr", q.Game, "UInt", 2, "Ptr")
+    info := Buffer(40, 0)
+    NumPut("UInt", 40, info)
+    if !DllCall("GetMonitorInfoW", "Ptr", monitor, "Ptr", info)
+        throw OSError()
+    left := NumGet(info, 4, "Int")
+    top := NumGet(info, 8, "Int")
+    right := NumGet(info, 12, "Int")
+    bottom := NumGet(info, 16, "Int")
+    px := Max(left, Min(right - pw, x + (w - pw) // 2))
+    py := Max(top, Min(bottom - ph, y + (h - ph) // 2))
+    ; HWND_TOPMOST, SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOSIZE
+    if !DllCall("SetWindowPos", "Ptr", q.Panel.Hwnd, "Ptr", -1, "Int", px, "Int", py,
+        "Int", 0, "Int", 0, "UInt", 0x51)
+        throw OSError()
+}
+
+QuickActive() {
+    return quick && (WinActive("ahk_id " . quick.Game) || WinActive("ahk_id " . quick.Panel.Hwnd))
 }
 
 DrawQuick(step := 0) {
@@ -1721,8 +1754,23 @@ DrawQuick(step := 0) {
 }
 
 CheckQuick() {
-    if quick && !WinActive("ahk_id " . quick.Game)
+    if !quick
+        return
+    if !QuickActive() || !IsGame(quick.Game) {
         CloseQuick()
+        return
+    }
+    if WinActive("ahk_id " . quick.Game) {
+        try {
+            if WinGetMinMax(quick.Game) = -1 {
+                CloseQuick()
+                return
+            }
+            PlaceQuick(quick)
+        } catch Error {
+            CloseQuick()
+        }
+    }
 }
 
 CloseQuick(*) {
@@ -1730,13 +1778,16 @@ CloseQuick(*) {
     if !quick
         return
     SetTimer(CheckQuick, 0)
-    panel := quick.Panel
+    q := quick
+    restore := WinActive("ahk_id " . q.Panel.Hwnd)
     quick := 0
-    panel.Destroy()
+    q.Panel.Destroy()
+    if restore && IsGame(q.Game)
+        try WinActivate("ahk_id " . q.Game)
 }
 
 PickQuick(number := 0, *) {
-    if !quick
+    if !QuickActive()
         return
     q := quick
     i := number ? q.Start + number - 1 : q.Pos
@@ -1747,7 +1798,7 @@ PickQuick(number := 0, *) {
         PlaySaved(q.Ids[i])
 }
 
-#HotIf quick && WinActive("ahk_id " . quick.Game)
+#HotIf QuickActive()
 Up::DrawQuick(-1)
 Down::DrawQuick(1)
 Esc::CloseQuick()
