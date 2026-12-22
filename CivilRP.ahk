@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.5.0"
+appVersion := "4.5.1"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 updateBoot := ReadUpdateBoot()
@@ -55,106 +55,153 @@ try {
     ExitApp()
 }
 
-app := Gui("+Resize +MinSize900x620", "CivilRP — v" . appVersion)
+app := Gui("+Resize +MinSize840x490", "CivilRP  |  Minecraft Java  ·  v" . appVersion)
 app.SetFont("s10", "Segoe UI")
-sidebar := app.AddText("x0 y0 w204 h660")
-app.SetFont("s23 w700", "Segoe UI")
-brand := app.AddText("x20 y20 w164 h49", "CivilRP")
+anchors := []
+edges := []
+sidebar := app.AddText("x0 y0 w176 h490")
+Anchor(sidebar, 0, 0, 0, 1)
+app.SetFont("s14 w650", "Segoe UI")
+brand := app.AddText("x14 y12 w95 h30", "CivilRP")
 app.SetFont("s9 norm", "Segoe UI")
-sideVersion := app.AddText("x22 y75 w160 h23", "Minecraft Java  /  v" . appVersion)
+sideVersion := app.AddText("x108 y19 w60 h21 Right", "v" . appVersion)
 app.SetFont("s10 norm", "Segoe UI")
-scenesNav := AddStyledButton("x16 y118 w172 h42", "Отыгровки", "scenes")
-settingsBtn := AddStyledButton("x16 y168 w172 h42", "Горячие клавиши")
-optionsNav := AddStyledButton("x16 y218 w172 h42", "Параметры", "options")
-aboutNav := AddStyledButton("x16 y268 w172 h42", "О программе", "about")
-updateBtn := AddStyledButton("x16 y568 w172 h39", "Проверить обновления")
+scenesNav := AddStyledButton("x8 y52 w160 h36", "Отыгровки", "scenes", "home")
+settingsBtn := AddStyledButton("x8 y93 w160 h36", "Бинды", "", "keys")
+optionsNav := AddStyledButton("x8 y134 w160 h36", "Параметры", "options", "settings")
+delayLink := AddStyledButton("x8 y175 w160 h36", "Интервал  " . SecondsText(prefs.Delay) . " с", "", "clock")
+delayLink.OnEvent("Click", FocusDelay)
 app.SetFont("s9 norm", "Segoe UI")
-updateStatus := app.AddText("x20 y615 w164 h42", "")
-
-app.SetFont("s21 w650", "Segoe UI")
-sectionTitle := app.AddText("x226 y20 w420 h44", "Отыгровки")
+shortcutHint := app.AddText("x15 y228 w152 h93", "")
+updateStatus := app.AddText("x14 y326 w150 h72", "")
 app.SetFont("s10 norm", "Segoe UI")
-delayLink := AddStyledButton("x830 y25 w198 h38", "Интервал  ·  " . SecondsText(prefs.Delay) . " с")
-delayLink.OnEvent("Click", (*) => ShowSection("options"))
-shortcutHint := app.AddText("x227 y75 w792 h23", "")
-app.SetFont("s11 w650", "Segoe UI")
-libraryTitle := app.AddText("x226 y118 w222 h26", "Папка")
-nameLabel := app.AddText("x472 y118 w375 h26", "Название")
+quickTheme := AddStyledButton("x8 y405 w50 h34", "Сменить тему", "", "sun")
+quickUpdate := AddStyledButton("x63 y405 w50 h34", "Проверить обновления", "", "refresh")
+quickHide := AddStyledButton("x118 y405 w50 h34", "Свернуть в трей", "", "hide")
+quickTheme.OnEvent("Click", ToggleTheme)
+quickUpdate.OnEvent("Click", UpdateAction)
+quickHide.OnEvent("Click", HideToTray)
+aboutNav := AddStyledButton("x8 y444 w160 h36", "Информация", "about", "info")
+for item in [quickTheme, quickUpdate, quickHide, aboutNav, updateStatus]
+    Anchor(item, 0, 1)
+Frame(184, 8, 648, 472, 0, 0, 1, 1)
+app.SetFont("s11 w600", "Segoe UI")
+sectionTitle := app.AddText("x194 y17 w628 h24 Center", "Отыгровки")
+Anchor(sectionTitle, 0, 0, 1)
+editorLines := []
+Frame(194, 48, 216, 394, 0, 0, 0, 1, editorLines)
+Frame(418, 48, 404, 394, 0, 0, 1, 1, editorLines)
+app.SetFont("s10 w600", "Segoe UI")
+libraryTitle := app.AddText("x204 y57 w196 h21 +0x8000", "Папка")
+nameLabel := app.AddText("x430 y57 w320 h21", "Название отыгровки")
 app.SetFont("s10 norm", "Segoe UI")
-folderBtn := AddStyledButton("x226 y150 w222 h34", "")
+folderBtn := AddStyledButton("x204 y82 w196 h29", "")
 folderBtn.OnEvent("Click", FolderMenu)
-createFolder := AddStyledButton("x226 y190 w106 h32", "+ Папка")
-editFolder := AddStyledButton("x340 y190 w108 h32", "Настроить")
+createFolder := AddStyledButton("x204 y116 w95 h28", "+ Папка")
+editFolder := AddStyledButton("x305 y116 w95 h28", "Настроить")
 createFolder.OnEvent("Click", FolderDialog.Bind(true))
 editFolder.OnEvent("Click", FolderDialog.Bind(false))
-moveBtn := AddStyledButton("x226 y582 w222 h35", "Перенести в папку…")
+removeFolderBtn := AddStyledButton("x204 y149 w196 h28", "Удалить папку", "danger", "trash")
+removeFolderBtn.OnEvent("Click", DeleteCurrentFolder)
+sceneList := app.AddListBox("x204 y186 w196 h178 -E0x200 +0x100")
+newBtn := AddStyledButton("x204 y371 w95 h28", "+ Добавить")
+deleteBtn := AddStyledButton("x305 y371 w95 h28", "Удалить")
+moveBtn := AddStyledButton("x204 y404 w196 h28", "Перенести в папку…")
 moveBtn.OnEvent("Click", MoveMenu)
-sceneList := app.AddListBox("x226 y232 w222 h296")
-nameEdit := app.AddEdit("x472 y150 w556 h30")
-bodyLabel := app.AddText("x472 y192 w390 h23", "Текст для игрового чата")
+Anchor(sceneList, 0, 0, 0, 1)
+for item in [newBtn, deleteBtn, moveBtn]
+    Anchor(item, 0, 1)
+nameEdit := app.AddEdit("x430 y82 w380 h29 -E0x200")
+bodyLabel := app.AddText("x430 y121 w360 h22", "Текст для игрового чата")
 DllCall("LoadLibraryW", "Str", "Msftedit.dll", "Ptr")
-bodyEdit := app.AddCustom("ClassRICHEDIT50W x472 y220 w556 h254 +0x00A11044")
+bodyEdit := app.AddCustom("ClassRICHEDIT50W x430 y145 w380 h174 +0x00A11044")
 SendMessage(0x445, 0, 1, bodyEdit.Hwnd)
 app.SetFont("s9 norm", "Segoe UI")
-lineHint := app.AddText("x472 y481 w556 h42", "Выберите строку и нажмите «В чат / Авто», чтобы изменить способ отправки.")
+lineHint := app.AddText("x430 y326 w380 h22", "Метка [в чат] оставляет строку для ручной отправки.")
 app.SetFont("s10 norm", "Segoe UI")
-markBtn := AddStyledButton("x472 y521 w148 h35", "В чат / Авто")
-sceneKey := AddStyledButton("x824 y521 w204 h35", "Бинд: без клавиши")
-newBtn := AddStyledButton("x226 y540 w106 h37", "+ Добавить")
-deleteBtn := AddStyledButton("x342 y540 w106 h37", "Удалить")
-saveBtn := AddStyledButton("x472 y578 w120 h39", "Сохранить")
-playBtn := AddStyledButton("x850 y578 w178 h39", "Воспроизвести", "primary")
+markBtn := AddStyledButton("x430 y351 w148 h31", "В чат / Авто")
+sceneKey := AddStyledButton("x586 y351 w224 h31", "Бинд: без клавиши")
+saveBtn := AddStyledButton("x430 y398 w148 h34", "Сохранить", "", "save")
+playBtn := AddStyledButton("x586 y398 w224 h34", "Воспроизвести", "primary", "play")
 app.SetFont("s9 norm", "Segoe UI")
-status := app.AddText("x226 y627 w802 h29", "")
+status := app.AddText("x196 y451 w624 h24 +0x8000", "")
+Anchor(nameEdit, 0, 0, 1)
+Anchor(bodyEdit, 0, 0, 1, 1)
+for item in [lineHint, status]
+    Anchor(item, 0, 1, 1)
+for item in [markBtn, saveBtn]
+    Anchor(item, 0, 1)
+for item in [sceneKey, playBtn]
+    Anchor(item, 0, 1, 1)
 
-app.SetFont("s12 w650", "Segoe UI")
-playOptionsLabel := app.AddText("x226 y94 w600 h27", "Интервал отправки")
+optionLines := []
+Frame(194, 48, 310, 274, 0.5, 0.5, 0, 0, optionLines)
+Frame(512, 48, 310, 274, 0.5, 0.5, 0, 0, optionLines)
+Frame(194, 330, 628, 140, 0.5, 0.5, 0, 0, optionLines)
+app.SetFont("s10 w600", "Segoe UI")
+playOptionsLabel := app.AddText("x208 y63 w282 h24", "Интервал отправки")
+pauseTitle := app.AddText("x526 y63 w282 h24", "Перед отыгровкой")
+themeLabel := app.AddText("x526 y167 w282 h24", "Оформление")
+updatesLabel := app.AddText("x210 y346 w340 h24", "Обновления CivilRP")
+app.SetFont("s9 norm", "Segoe UI")
+intervalLabel := app.AddText("x208 y91 w282 h26", "Пауза между строками отыгровки")
 app.SetFont("s10 norm", "Segoe UI")
-intervalLabel := app.AddText("x226 y128 w640 h24", "Пауза между строками отыгровки. Выберите готовое время или введите своё.")
-app.SetFont("s11 w600", "Segoe UI")
-delayInput := app.AddEdit("x226 y218 w122 h35 Center", SecondsText(prefs.Delay))
-app.SetFont("s10 norm", "Segoe UI")
-secondsLabel := app.AddText("x360 y226 w80 h26", "секунд")
-applyDelay := AddStyledButton("x456 y216 w144 h39", "Применить", "primary")
-applyDelay.OnEvent("Click", ApplyDelayInput)
-delayNote := app.AddText("x226 y268 w640 h26", "От 0 до 3600 секунд. Например, 1,25 или 3.")
-delayInput.OnEvent("Change", DelayEdited)
-app.SetFont("s12 w650", "Segoe UI")
-pauseTitle := app.AddText("x226 y322 w600 h26", "Запуск в Minecraft")
-themeLabel := app.AddText("x226 y430 w360 h25", "Внешний вид")
-updatesLabel := app.AddText("x226 y534 w360 h25", "Обновления")
-app.SetFont("s10 norm", "Segoe UI")
-fromPause := app.AddCheckbox("x226 y358 w480 h29 Checked" . prefs.FromPause, "Закрывать меню Esc перед отправкой")
-themeBtn := AddStyledButton("x226 y464 w196 h39", "")
-autoUpdates := app.AddCheckbox("x226 y566 w540 h29 Checked" . (A_IsCompiled && prefs.AutoUpdate),
-    "Устанавливать обновления автоматически")
-autoUpdates.Enabled := A_IsCompiled
-separators := []
-for y in [302, 405, 518]
-    separators.Push(app.AddText("x226 y" . y . " w802 h1"))
-
-app.SetFont("s17 w650", "Segoe UI")
-aboutHeading := app.AddText("x226 y121 w480 h36", "CivilRP v" . appVersion)
-app.SetFont("s11 norm", "Segoe UI")
-aboutText := app.AddText("x226 y172 w620 h64",
-    "Редактор отыгровок для Minecraft Java Edition.`nКрестик сворачивает программу в трей.")
-app.SetFont("s10 norm", "Segoe UI")
-aboutLink := AddStyledButton("x226 y259 w210 h40", "Открыть GitHub")
 intervalButtons := []
 for index, ms in intervals {
-    option := AddStyledButton("x" . (226 + (index - 1) * 128) . " y164 w118 h36", SecondsText(ms) . " с", "delay-" . ms)
+    option := AddStyledButton("x" . (208 + (index - 1) * 96) . " y123 w90 h31", SecondsText(ms) . " с", "delay-" . ms)
     option.OnEvent("Click", SaveInterval.Bind(ms))
     intervalButtons.Push(option)
 }
+delayInput := app.AddEdit("x208 y169 w108 h29 Center -E0x200", SecondsText(prefs.Delay))
+secondsLabel := app.AddText("x327 y174 w160 h23", "секунд")
+app.SetFont("s9 norm", "Segoe UI")
+delayNote := app.AddText("x208 y211 w282 h47", "От 0 до 3600 секунд. Например, 1,25 или 3.")
+delayInput.OnEvent("Change", DelayEdited)
+app.SetFont("s10 norm", "Segoe UI")
+applyDelay := AddStyledButton("x208 y272 w282 h35", "Применить", "primary", "save")
+applyDelay.OnEvent("Click", ApplyDelayInput)
+fromPause := app.AddCheckbox("x526 y91 w282 h26 Checked" . prefs.FromPause, "Закрывать меню Esc")
+app.SetFont("s9 norm", "Segoe UI")
+pauseNote := app.AddText("x526 y120 w282 h38", "Отключите, если запускаете отыгровку прямо из игры.")
+app.SetFont("s10 norm", "Segoe UI")
+themeBtn := AddStyledButton("x526 y196 w282 h32", "", "", "sun")
+settingsKeys := AddStyledButton("x526 y236 w282 h32", "Настроить бинды", "", "keys")
+settingsKeys.OnEvent("Click", ShowSettings)
+backBtn := AddStyledButton("x526 y275 w282 h32", "К отыгровкам", "", "home")
+backBtn.OnEvent("Click", (*) => ShowSection("scenes"))
+autoUpdates := app.AddCheckbox("x210 y378 w358 h26 Checked" . (A_IsCompiled && prefs.AutoUpdate), "Устанавливать обновления автоматически")
+autoUpdates.Enabled := A_IsCompiled
+app.SetFont("s9 norm", "Segoe UI")
+versionNote := app.AddText("x210 y418 w350 h30", "Установлена версия " . appVersion)
+app.SetFont("s10 norm", "Segoe UI")
+updateBtn := AddStyledButton("x574 y359 w232 h36", "Проверить обновления", "", "refresh")
+releaseBtn := AddStyledButton("x574 y403 w232 h36", "Открыть GitHub")
+releaseBtn.OnEvent("Click", (*) => Run("https://github.com/" . releaseRepo))
+optionItems := [delayInput, secondsLabel, applyDelay, delayNote, pauseTitle, pauseNote, themeLabel,
+    themeBtn, settingsKeys, backBtn, playOptionsLabel, intervalLabel, fromPause, updatesLabel,
+    autoUpdates, versionNote, updateBtn, releaseBtn, intervalButtons*]
+for item in optionItems
+    Anchor(item, 0.5, 0.5)
+for item in optionLines
+    optionItems.Push(item)
 
+app.SetFont("s17 w650", "Segoe UI")
+aboutHeading := app.AddText("x210 y145 w596 h40 Center", "CivilRP v" . appVersion)
+app.SetFont("s10 norm", "Segoe UI")
+aboutText := app.AddText("x210 y206 w596 h62 Center",
+    "Редактор отыгровок для Minecraft Java Edition.`nКрестик сворачивает программу в трей.")
+aboutLink := AddStyledButton("x403 y282 w210 h36", "Открыть GitHub")
+for item in [aboutHeading, aboutText, aboutLink]
+    Anchor(item, 0.5, 0.5)
 sectionControls := Map(
-    "scenes", [delayLink, folderBtn, createFolder, editFolder, moveBtn, libraryTitle, nameLabel, bodyLabel, sceneList, nameEdit, bodyEdit, lineHint, markBtn, sceneKey,
-        newBtn, deleteBtn, saveBtn, playBtn, status, shortcutHint],
-    "options", [delayInput, secondsLabel, applyDelay, delayNote, pauseTitle, themeLabel, themeBtn, playOptionsLabel, intervalLabel, fromPause, updatesLabel, autoUpdates, intervalButtons[1], intervalButtons[2], intervalButtons[3], separators*],
+    "scenes", [folderBtn, createFolder, editFolder, removeFolderBtn, moveBtn, libraryTitle,
+        nameLabel, bodyLabel, sceneList, nameEdit, bodyEdit, lineHint, markBtn, sceneKey,
+        newBtn, deleteBtn, saveBtn, playBtn, status, editorLines*],
+    "options", optionItems,
     "about", [aboutHeading, aboutText, aboutLink])
 mainLabels := [pauseTitle, secondsLabel, sectionTitle, libraryTitle, nameLabel, bodyLabel, themeLabel, playOptionsLabel,
     updatesLabel, aboutHeading, aboutText]
-mutedLabels := [intervalLabel, delayNote, shortcutHint, lineHint, status]
+mutedLabels := [intervalLabel, delayNote, pauseNote, lineHint, status, versionNote]
 scenesNav.OnEvent("Click", (*) => ShowSection("scenes"))
 optionsNav.OnEvent("Click", (*) => ShowSection("options"))
 aboutNav.OnEvent("Click", (*) => ShowSection("about"))
@@ -191,7 +238,7 @@ A_TrayMenu.Default := "Открыть меню"
 ApplyTheme()
 ShowSection("scenes")
 RegisterBindings()
-app.Show("w1052 h660" . (updateBoot.Hidden ? " Hide" : ""))
+app.Show("w840 h490" . (updateBoot.Hidden ? " Hide" : ""))
 RedrawTheme()
 ShowFolder(scenes.Length ? scenes[1].Folder : 1)
 SetIdleStatus()
@@ -332,19 +379,21 @@ AcceptRelease(response, interactive) {
     global updateReleaseUrl, updateTrayLabel, availableUpdate
     release := ReadReleaseTag(response)
     if !IsVersionNewer(release.Version, appVersion) {
+        versionNote.Text := "У вас последняя версия  ·  v" . appVersion
         if interactive
-            updateStatus.Text := "Установлена актуальная версия v" . appVersion . "."
+            updateStatus.Text := versionNote.Text
         return
     }
 
     updateReleaseUrl := "https://github.com/" . releaseRepo . "/releases/tag/" . release.Tag
-    label := "Открыть обновление " . release.Tag
+    label := "Обновление " . release.Tag
     if updateTrayLabel != label {
         A_TrayMenu.Rename(updateTrayLabel, label)
         updateTrayLabel := label
         updateBtn.Text := label
     }
     updateStatus.Text := "Доступна версия " . release.Tag . "."
+    versionNote.Text := updateStatus.Text
     if RegExMatch(response, "CivilRP-Update: ([0-9a-f]{40}) ([0-9a-f]{64})(?![0-9a-f])", &manifest) {
         availableUpdate := {Commit: manifest[1], Hash: manifest[2], Tag: release.Tag}
         if A_IsCompiled && prefs.AutoUpdate {
@@ -747,8 +796,8 @@ RegisterBindings() {
     Hotkey(prefs.Stop, RequestStop, "On")
     previousStop := prefs.Stop
     HotIf()
-    shortcutHint.Text := KeyLabel(prefs.Menu) . " — меню     •     " . KeyLabel(prefs.Play)
-        . " — запуск     •     " . KeyLabel(prefs.Stop) . " — стоп"
+    shortcutHint.Text := KeyLabel(prefs.Menu) . "   Меню`n`n" . KeyLabel(prefs.Play)
+        . "   Запуск`n`n" . KeyLabel(prefs.Stop) . "   Стоп"
 }
 
 ShowSettings(*) {
@@ -852,7 +901,7 @@ SaveInterval(ms, *) {
     }
     prefs := updated
     delayInput.Value := SecondsText(ms)
-    delayLink.Text := "Интервал  ·  " . SecondsText(ms) . " с"
+    delayLink.Text := "Интервал  " . SecondsText(ms) . " с"
     delayNote.Text := "Сохранено  ·  " . SecondsText(ms) . " с между строками"
     RedrawTheme()
 }
@@ -886,38 +935,48 @@ HideToTray(*) {
     return true
 }
 
+; Store the original bounds to prevent rounding drift after repeated resizes.
+Anchor(control, dx, dy, dw := 0, dh := 0) {
+    control.GetPos(&x, &y, &w, &h)
+    anchors.Push({Ctrl: control, X: x, Y: y, W: w, H: h, DX: dx, DY: dy, DW: dw, DH: dh})
+}
+
+Frame(x, y, w, h, dx, dy, dw, dh, group := 0) {
+    Edge(x, y, w, 1, dx, dy, dw, 0)
+    Edge(x, y + h - 1, w, 1, dx, dy + dh, dw, 0)
+    Edge(x, y, 1, h, dx, dy, 0, dh)
+    Edge(x + w - 1, y, 1, h, dx + dw, dy, 0, dh)
+    Edge(left, top, width, height, ax, ay, aw, ah) {
+        line := app.AddText("x" left " y" top " w" width " h" height)
+        edges.Push(line)
+        if group
+            group.Push(line)
+        Anchor(line, ax, ay, aw, ah)
+    }
+}
+
+FocusDelay(*) {
+    ShowSection("options")
+    delayInput.Focus()
+    SendMessage(0xB1, 0, -1, delayInput.Hwnd)
+}
+
 OnWindowSize(window, minMax, width, height) {
     if minMax = -1 {
         window.Hide()
         return
     }
-    lift := height - 660
-    right := width - 1052
-    delayLink.Move(830 + right)
-    for divider in separators
-        divider.Move(, , 802 + right)
-    sidebar.Move(, , , height)
-    updateBtn.Move(, 568 + lift)
-    updateStatus.Move(, 615 + lift)
-    sceneList.Move(, , , 296 + lift)
-    moveBtn.Move(, 582 + lift)
-    nameEdit.Move(, , 556 + right)
-    bodyEdit.Move(, , 556 + right, 254 + lift)
-    lineHint.Move(, 481 + lift, 556 + right)
-    markBtn.Move(, 521 + lift)
-    sceneKey.Move(824 + right, 521 + lift)
-    newBtn.Move(, 540 + lift)
-    deleteBtn.Move(, 540 + lift)
-    saveBtn.Move(, 578 + lift)
-    playBtn.Move(850 + right, 578 + lift)
-    status.Move(, 627 + lift, 802 + right)
-    shortcutHint.Move(, , 792 + right)
+    dx := width - 840
+    dy := height - 490
+    for a in anchors
+        a.Ctrl.Move(a.X + Round(dx * a.DX), a.Y + Round(dy * a.DY),
+            a.W + Round(dx * a.DW), a.H + Round(dy * a.DH))
+    RedrawTheme()
 }
 
-AddStyledButton(options, caption, role := "") {
+AddStyledButton(options, caption, role := "", icon := "") {
     control := app.AddButton(options, caption)
-    hwnd := control.Hwnd
-    buttonStyles[hwnd] := {Control: control, Role: role}
+    buttonStyles[control.Hwnd] := {Control: control, Role: role, Icon: icon}
     return control
 }
 
@@ -950,12 +1009,12 @@ ApplyTheme() {
     global palette
     dark := prefs.Theme = "dark"
     palette := dark
-        ? {Root: "151B27", Sidebar: "0D121C", Input: "0F1520", Text: "F4F7FF", Muted: "ADBBD1",
-            Button: "202B3E", Border: "32415A", Selected: "203F65", Primary: "225CC5", Accent: "70C5FF", Disabled: "7F8DA0"}
+        ? {Root: "181818", Sidebar: "151515", Input: "232323", Text: "F5F5F5", Muted: "B5B6BA",
+            Button: "1D1D1D", Border: "343434", Selected: "193641", Primary: "106581", Accent: "60D5FF", Disabled: "838383"}
         : {Root: "EDF2F8", Sidebar: "E0E8F3", Input: "FFFFFF", Text: "172D46", Muted: "47617A",
             Button: "F9FBFF", Border: "B3C3D7", Selected: "CCDFF6", Primary: "285BA8", Accent: "2257AF", Disabled: "6F8097"}
     app.BackColor := palette.Root
-    for divider in separators
+    for divider in edges
         divider.Opt("+Background" . palette.Border)
     sidebar.Opt("+Background" . palette.Sidebar)
     for label in mainLabels
@@ -963,7 +1022,7 @@ ApplyTheme() {
     for label in mutedLabels
         SetLabelTheme(label, palette.Muted, palette.Root)
     SetLabelTheme(brand, palette.Accent, palette.Sidebar)
-    for label in [sideVersion, updateStatus]
+    for label in [sideVersion, updateStatus, shortcutHint]
         SetLabelTheme(label, palette.Muted, palette.Sidebar)
 
     for control in [delayInput, sceneList, nameEdit] {
@@ -1028,6 +1087,35 @@ Rgb(hex) {
     return ((number & 0xFF) << 16) | (number & 0xFF00) | ((number >> 16) & 0xFF)
 }
 
+; 16-unit outline icons, drawn with the same DPI and contrast as button text.
+DrawNavIcon(hdc, name, x, y, scale, ink) {
+    static paths := Map(
+        "home", [[1,8,8,2,15,8],[3,7,3,14,6,14,6,10,10,10,10,14,13,14,13,7]],
+        "keys", [[1,3,15,3,15,13,1,13,1,3],[4,6,5,6],[8,6,9,6],[11,6,12,6],[4,9,5,9],[8,9,9,9],[11,9,12,9],[6,11,10,11]],
+        "settings", [[1,4,4,4],[7,4,15,4],[4,2,7,2,7,6,4,6,4,2],[1,11,9,11],[12,11,15,11],[9,9,12,9,12,13,9,13,9,9]],
+        "clock", [[5,1,11,1,15,5,15,11,11,15,5,15,1,11,1,5,5,1],[8,4,8,8,11,10]],
+        "sun", [[6,5,10,5,11,6,11,10,10,11,6,11,5,10,5,6,6,5],[8,0,8,3],[8,13,8,16],[0,8,3,8],[13,8,16,8],[2,2,4,4],[12,12,14,14],[2,14,4,12],[12,4,14,2]],
+        "refresh", [[2,7,3,4,6,2,10,2,14,6],[14,2,14,6,10,6],[14,9,13,12,10,14,6,14,2,10],[2,14,2,10,6,10]],
+        "hide", [[8,1,8,11],[4,7,8,11,12,7],[1,11,1,15,15,15,15,11]],
+        "info", [[5,1,11,1,15,5,15,11,11,15,5,15,1,11,1,5,5,1],[8,4,8,6],[7,8,8,8,8,12],[6,12,10,12]],
+        "save", [[2,2,11,2,14,5,14,14,2,14,2,2],[5,2,5,6,10,6,10,2],[5,14,5,9,11,9,11,14]],
+        "play", [[4,2,14,8,4,14,4,2]],
+        "trash", [[1,4,15,4],[6,4,6,2,10,2,10,4],[3,4,4,14,12,14,13,4],[7,7,7,12],[9,7,9,12]])
+    pen := DllCall("Gdi32\CreatePen", "Int", 0, "Int", Max(1, Round(scale * 1.3)), "UInt", Rgb(ink), "Ptr")
+    old := DllCall("Gdi32\SelectObject", "Ptr", hdc, "Ptr", pen, "Ptr")
+    try {
+        for path in paths[name] {
+            coords := Buffer(path.Length * 4)
+            for i, v in path
+                NumPut("Int", Round((Mod(i, 2) ? x : y) + v * scale), coords, (i - 1) * 4)
+            DllCall("Gdi32\Polyline", "Ptr", hdc, "Ptr", coords, "Int", path.Length // 2)
+        }
+    } finally {
+        DllCall("Gdi32\SelectObject", "Ptr", hdc, "Ptr", old)
+        DllCall("Gdi32\DeleteObject", "Ptr", pen)
+    }
+}
+
 DrawStyledButton(wParam, data, *) {
     if !data || !palette || NumGet(data, 0, "UInt") != 4
         return
@@ -1044,6 +1132,8 @@ DrawStyledButton(wParam, data, *) {
     active := entry.Role = section || entry.Role = "delay-" . prefs.Delay
     fill := primary ? palette.Primary : ((active || pressed) ? palette.Selected : palette.Button)
     ink := disabled ? palette.Disabled : (primary ? "FFFFFF" : palette.Text)
+    if !disabled && entry.Role = "danger"
+        ink := prefs.Theme = "dark" ? "FFA69F" : "A32926"
     fillBrush := DllCall("Gdi32\CreateSolidBrush", "UInt", Rgb(fill), "Ptr")
     edgeBrush := DllCall("Gdi32\CreateSolidBrush", "UInt", Rgb(active ? palette.Accent : palette.Border), "Ptr")
     try {
@@ -1053,7 +1143,26 @@ DrawStyledButton(wParam, data, *) {
         DllCall("Gdi32\SetTextColor", "Ptr", hdc, "UInt", Rgb(ink))
         font := DllCall("SendMessageW", "Ptr", hwnd, "UInt", 0x31, "Ptr", 0, "Ptr", 0, "Ptr")
         previousFont := font ? DllCall("Gdi32\SelectObject", "Ptr", hdc, "Ptr", font, "Ptr") : 0
-        DllCall("DrawTextW", "Ptr", hdc, "WStr", entry.Control.Text, "Int", -1, "Ptr", rect, "UInt", 0x8825)
+        area := Buffer(16)
+        DllCall("RtlMoveMemory", "Ptr", area, "Ptr", rect, "UPtr", 16)
+        width := NumGet(area, 8, "Int")
+        height := NumGet(area, 12, "Int")
+        scale := A_ScreenDPI / 96
+        iconOnly := entry.Icon != "" && width < 60 * scale
+        nav := entry.Icon != "" && (entry.Role = "scenes" || entry.Role = "about" || entry.Role = "options"
+            || hwnd = settingsBtn.Hwnd || hwnd = delayLink.Hwnd)
+        if entry.Icon != "" {
+            size := Buffer(8)
+            caption := entry.Control.Text
+            DllCall("Gdi32\GetTextExtentPoint32W", "Ptr", hdc, "WStr", caption, "Int", StrLen(caption), "Ptr", size)
+            start := iconOnly ? width / 2 - 8 * scale : (nav ? 11 * scale
+                : Max(5 * scale, (width - NumGet(size, 0, "Int") - 24 * scale) / 2))
+            DrawNavIcon(hdc, entry.Icon, start, height / 2 - 8 * scale, scale, active ? palette.Accent : ink)
+            NumPut("Int", Round(start + 24 * scale), area)
+        }
+        if !iconOnly
+            DllCall("DrawTextW", "Ptr", hdc, "WStr", entry.Control.Text, "Int", -1, "Ptr", area,
+                "UInt", entry.Icon != "" ? 0x8824 : 0x8825)
         if previousFont
             DllCall("Gdi32\SelectObject", "Ptr", hdc, "Ptr", previousFont)
         if state & 0x10 {
@@ -1149,6 +1258,7 @@ HasDraft() {
 }
 
 UpdateButtons() {
+    removeFolderBtn.Enabled := !playing && currentFolder > 1
     moveBtn.Enabled := !playing && selected != 0 && folders.Length > 1
     saveBtn.Enabled := !playing && HasDraft()
     deleteBtn.Enabled := !playing && selected != 0
@@ -1157,7 +1267,7 @@ UpdateButtons() {
 
 SetIdleStatus() {
     status.Text := visibleScenes.Length
-        ? "Чтобы изменить паузу между строками, нажмите «Интервал» вверху."
+        ? "Чтобы изменить паузу между строками, нажмите «Интервал» слева."
         : "Список пуст. Введите название и строки отыгровки, затем нажмите «Сохранить»."
 }
 
@@ -1691,27 +1801,52 @@ FolderDialog(adding, *) {
     }
 
     Remove(*) {
-        global folders, scenes
-        if MsgBox("Удалить папку «" . folders[id].Name . "»? Отыгровки перейдут в «Без папки».",
-            "CivilRP", "YesNo Default2 Owner" . dialog.Hwnd) != "Yes"
-            return
-        groups := folders.Clone()
-        groups.RemoveAt(id)
-        updated := []
-        for scene in scenes {
-            item := scene.Clone()
-            if item.Folder >= id
-                item.Folder := item.Folder = id ? 1 : item.Folder - 1
-            updated.Push(item)
-        }
-        if CommitScenes(updated, groups) {
-            folders := groups
-            scenes := updated
-            RegisterBindings()
+        if RemoveFolder(id, dialog) {
             Cancel()
             ShowFolder(1, selected)
         }
     }
+}
+
+DeleteCurrentFolder(*) {
+    if currentFolder <= 1 || playing || settingsOpen || captureOpen
+        return
+    if !CanLeaveDraft()
+        return
+    if RemoveFolder(currentFolder, app)
+        ShowFolder(1, selected)
+}
+
+RemoveFolder(id, owner) {
+    global folders, scenes
+    if id <= 1 || id > folders.Length
+        return false
+    count := 0
+    for scene in scenes
+        if scene.Folder = id
+            count += 1
+    message := "Удалить папку «" . folders[id].Name . "»?"
+    if count
+        message .= "`n`nОтыгровки (" . count . ") перейдут в «Без папки». Их бинды сохранятся."
+    if folders[id].Key != ""
+        message .= "`nБинд папки " . KeyLabel(folders[id].Key) . " освободится."
+    if MsgBox(message, "Удаление папки", "YesNo Icon? Default2 Owner" . owner.Hwnd) != "Yes"
+        return false
+    groups := folders.Clone()
+    groups.RemoveAt(id)
+    updated := []
+    for scene in scenes {
+        item := scene.Clone()
+        if item.Folder >= id
+            item.Folder := item.Folder = id ? 1 : item.Folder - 1
+        updated.Push(item)
+    }
+    if !CommitScenes(updated, groups)
+        return false
+    folders := groups
+    scenes := updated
+    RegisterBindings()
+    return true
 }
 
 ; Use a separate foreground picker. The main editor stays hidden.
