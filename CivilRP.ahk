@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.4.2"
+appVersion := "4.5.0"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 updateBoot := ReadUpdateBoot()
@@ -25,7 +25,7 @@ buttonStyles := Map()
 dataDir := A_AppData "\CivilRP"
 dataFile := dataDir "\scenes.tsv"
 prefsFile := dataDir "\preferences.tsv"
-intervals := [800, 1500, 2500]
+intervals := [800, 1500, 2500]  ; milliseconds
 modifiers := Map("^", "Ctrl", "!", "Alt", "+", "Shift", "#", "Win")
 captureOpen := false
 draftKey := ""
@@ -72,8 +72,10 @@ app.SetFont("s9 norm", "Segoe UI")
 updateStatus := app.AddText("x20 y615 w164 h42", "")
 
 app.SetFont("s21 w650", "Segoe UI")
-sectionTitle := app.AddText("x226 y20 w650 h44", "Отыгровки")
+sectionTitle := app.AddText("x226 y20 w420 h44", "Отыгровки")
 app.SetFont("s10 norm", "Segoe UI")
+delayLink := AddStyledButton("x830 y25 w198 h38", "Интервал  ·  " . SecondsText(prefs.Delay) . " с")
+delayLink.OnEvent("Click", (*) => ShowSection("options"))
 shortcutHint := app.AddText("x227 y75 w792 h23", "")
 app.SetFont("s11 w650", "Segoe UI")
 libraryTitle := app.AddText("x226 y118 w222 h26", "Папка")
@@ -82,7 +84,7 @@ app.SetFont("s10 norm", "Segoe UI")
 folderBtn := AddStyledButton("x226 y150 w222 h34", "")
 folderBtn.OnEvent("Click", FolderMenu)
 createFolder := AddStyledButton("x226 y190 w106 h32", "+ Папка")
-editFolder := AddStyledButton("x340 y190 w108 h32", "Бинд / Имя")
+editFolder := AddStyledButton("x340 y190 w108 h32", "Настроить")
 createFolder.OnEvent("Click", FolderDialog.Bind(true))
 editFolder.OnEvent("Click", FolderDialog.Bind(false))
 moveBtn := AddStyledButton("x226 y582 w222 h35", "Перенести в папку…")
@@ -94,11 +96,11 @@ DllCall("LoadLibraryW", "Str", "Msftedit.dll", "Ptr")
 bodyEdit := app.AddCustom("ClassRICHEDIT50W x472 y220 w556 h254 +0x00A11044")
 SendMessage(0x445, 0, 1, bodyEdit.Hwnd)
 app.SetFont("s9 norm", "Segoe UI")
-lineHint := app.AddText("x472 y481 w556 h42", "[в чат] оставляет строку для ручной отправки.")
+lineHint := app.AddText("x472 y481 w556 h42", "Выберите строку и нажмите «В чат / Авто», чтобы изменить способ отправки.")
 app.SetFont("s10 norm", "Segoe UI")
 markBtn := AddStyledButton("x472 y521 w148 h35", "В чат / Авто")
 sceneKey := AddStyledButton("x824 y521 w204 h35", "Бинд: без клавиши")
-newBtn := AddStyledButton("x226 y540 w106 h37", "Добавить")
+newBtn := AddStyledButton("x226 y540 w106 h37", "+ Добавить")
 deleteBtn := AddStyledButton("x342 y540 w106 h37", "Удалить")
 saveBtn := AddStyledButton("x472 y578 w120 h39", "Сохранить")
 playBtn := AddStyledButton("x850 y578 w178 h39", "Воспроизвести", "primary")
@@ -106,20 +108,30 @@ app.SetFont("s9 norm", "Segoe UI")
 status := app.AddText("x226 y627 w802 h29", "")
 
 app.SetFont("s12 w650", "Segoe UI")
-themeLabel := app.AddText("x226 y120 w360 h25", "Внешний вид")
+playOptionsLabel := app.AddText("x226 y94 w600 h27", "Интервал отправки")
 app.SetFont("s10 norm", "Segoe UI")
-themeBtn := AddStyledButton("x226 y153 w196 h39", "")
+intervalLabel := app.AddText("x226 y128 w640 h24", "Пауза между строками отыгровки. Выберите готовое время или введите своё.")
+app.SetFont("s11 w600", "Segoe UI")
+delayInput := app.AddEdit("x226 y218 w122 h35 Center", SecondsText(prefs.Delay))
+app.SetFont("s10 norm", "Segoe UI")
+secondsLabel := app.AddText("x360 y226 w80 h26", "секунд")
+applyDelay := AddStyledButton("x456 y216 w144 h39", "Применить", "primary")
+applyDelay.OnEvent("Click", ApplyDelayInput)
+delayNote := app.AddText("x226 y268 w640 h26", "От 0 до 3600 секунд. Например, 1,25 или 3.")
+delayInput.OnEvent("Change", DelayEdited)
 app.SetFont("s12 w650", "Segoe UI")
-playOptionsLabel := app.AddText("x226 y226 w360 h25", "Воспроизведение")
+pauseTitle := app.AddText("x226 y322 w600 h26", "Запуск в Minecraft")
+themeLabel := app.AddText("x226 y430 w360 h25", "Внешний вид")
+updatesLabel := app.AddText("x226 y534 w360 h25", "Обновления")
 app.SetFont("s10 norm", "Segoe UI")
-intervalLabel := app.AddText("x226 y266 w188 h25", "Интервал отправки")
-fromPause := app.AddCheckbox("x226 y309 w394 h29 Checked" . prefs.FromPause, "Minecraft открыт на меню Esc")
-app.SetFont("s12 w650", "Segoe UI")
-updatesLabel := app.AddText("x226 y371 w360 h25", "Обновления")
-app.SetFont("s10 norm", "Segoe UI")
-autoUpdates := app.AddCheckbox("x226 y408 w470 h29 Checked" . (A_IsCompiled && prefs.AutoUpdate),
+fromPause := app.AddCheckbox("x226 y358 w480 h29 Checked" . prefs.FromPause, "Закрывать меню Esc перед отправкой")
+themeBtn := AddStyledButton("x226 y464 w196 h39", "")
+autoUpdates := app.AddCheckbox("x226 y566 w540 h29 Checked" . (A_IsCompiled && prefs.AutoUpdate),
     "Устанавливать обновления автоматически")
 autoUpdates.Enabled := A_IsCompiled
+separators := []
+for y in [302, 405, 518]
+    separators.Push(app.AddText("x226 y" . y . " w802 h1"))
 
 app.SetFont("s17 w650", "Segoe UI")
 aboutHeading := app.AddText("x226 y121 w480 h36", "CivilRP v" . appVersion)
@@ -129,20 +141,20 @@ aboutText := app.AddText("x226 y172 w620 h64",
 app.SetFont("s10 norm", "Segoe UI")
 aboutLink := AddStyledButton("x226 y259 w210 h40", "Открыть GitHub")
 intervalButtons := []
-for index, caption in ["0,8 с", "1,5 с", "2,5 с"] {
-    option := AddStyledButton("x" . (420 + (index - 1) * 86) . " y259 w78 h34", caption, "delay-" . index)
-    option.OnEvent("Click", SaveInterval.Bind(index))
+for index, ms in intervals {
+    option := AddStyledButton("x" . (226 + (index - 1) * 128) . " y164 w118 h36", SecondsText(ms) . " с", "delay-" . ms)
+    option.OnEvent("Click", SaveInterval.Bind(ms))
     intervalButtons.Push(option)
 }
 
 sectionControls := Map(
-    "scenes", [folderBtn, createFolder, editFolder, moveBtn, libraryTitle, nameLabel, bodyLabel, sceneList, nameEdit, bodyEdit, lineHint, markBtn, sceneKey,
+    "scenes", [delayLink, folderBtn, createFolder, editFolder, moveBtn, libraryTitle, nameLabel, bodyLabel, sceneList, nameEdit, bodyEdit, lineHint, markBtn, sceneKey,
         newBtn, deleteBtn, saveBtn, playBtn, status, shortcutHint],
-    "options", [themeLabel, themeBtn, playOptionsLabel, intervalLabel, fromPause, updatesLabel, autoUpdates, intervalButtons*],
+    "options", [delayInput, secondsLabel, applyDelay, delayNote, pauseTitle, themeLabel, themeBtn, playOptionsLabel, intervalLabel, fromPause, updatesLabel, autoUpdates, intervalButtons[1], intervalButtons[2], intervalButtons[3], separators*],
     "about", [aboutHeading, aboutText, aboutLink])
-mainLabels := [sectionTitle, libraryTitle, nameLabel, bodyLabel, themeLabel, playOptionsLabel, intervalLabel,
+mainLabels := [pauseTitle, secondsLabel, sectionTitle, libraryTitle, nameLabel, bodyLabel, themeLabel, playOptionsLabel,
     updatesLabel, aboutHeading, aboutText]
-mutedLabels := [shortcutHint, lineHint, status]
+mutedLabels := [intervalLabel, delayNote, shortcutHint, lineHint, status]
 scenesNav.OnEvent("Click", (*) => ShowSection("scenes"))
 optionsNav.OnEvent("Click", (*) => ShowSection("options"))
 aboutNav.OnEvent("Click", (*) => ShowSection("about"))
@@ -196,6 +208,10 @@ else {
     SetTimer(() => CheckForUpdate(), 6 * 60 * 60 * 1000)
 }
 return
+
+#HotIf section = "options" && WinActive("ahk_id " . app.Hwnd) && DllCall("GetFocus", "Ptr") = delayInput.Hwnd
+Enter::ApplyDelayInput()
+NumpadEnter::ApplyDelayInput()
 
 #HotIf manualWindow && WinActive("ahk_id " . manualWindow)
 ~*$Enter Up::FinishManual("sent")
@@ -413,7 +429,7 @@ InstallWhenIdle() {
         updateStatus.Text := "Автоматическая установка отключена."
         return
     }
-    if quick || playing || settingsOpen || captureOpen || HasDraft() || WinExist("ahk_class #32770 ahk_pid " . ProcessExist())
+    if quick || playing || settingsOpen || captureOpen || ParseDelay(delayInput.Value) != prefs.Delay || HasDraft() || WinExist("ahk_class #32770 ahk_pid " . ProcessExist())
         return
 
     SetTimer(InstallWhenIdle, 0)
@@ -796,17 +812,49 @@ SavePlaybackPreference(field, control, *) {
     }
 }
 
-SaveInterval(index, *) {
+SecondsText(ms) {
+    return RTrim(RTrim(Format("{},{:03}", ms // 1000, Mod(ms, 1000)), "0"), ",")
+}
+
+ParseDelay(value) {
+    value := Trim(value)
+    if !RegExMatch(value, "^([0-9]{1,4})(?:[.,]([0-9]{1,3}))?$", &parts)
+        return -1
+    ms := Integer(parts[1]) * 1000 + Integer(SubStr(parts[2] . "000", 1, 3))
+    return ms <= 3600000 ? ms : -1
+}
+
+DelayEdited(*) {
+    ms := ParseDelay(delayInput.Value)
+    delayNote.Text := ms < 0 ? "Введите от 0 до 3600 секунд, до трёх знаков после запятой."
+        : (ms = prefs.Delay ? "Текущий интервал  ·  " . SecondsText(ms) . " с"
+        : "Нажмите «Применить». Сейчас действует интервал " . SecondsText(prefs.Delay) . " с.")
+}
+
+ApplyDelayInput(*) {
+    ms := ParseDelay(delayInput.Value)
+    if ms < 0 {
+        DelayEdited()
+        delayInput.Focus()
+        return
+    }
+    SaveInterval(ms)
+}
+
+SaveInterval(ms, *) {
     global prefs
     updated := prefs.Clone()
-    updated.Delay := index
-    try {
-        CommitPreferences(updated)
-        prefs := updated
-        RedrawTheme()
-    } catch Error {
-        updateStatus.Text := "Не удалось сохранить интервал."
+    updated.Delay := ms
+    try CommitPreferences(updated)
+    catch Error {
+        delayNote.Text := "Не удалось записать настройки. Проверьте доступ к папке CivilRP."
+        return
     }
+    prefs := updated
+    delayInput.Value := SecondsText(ms)
+    delayLink.Text := "Интервал  ·  " . SecondsText(ms) . " с"
+    delayNote.Text := "Сохранено  ·  " . SecondsText(ms) . " с между строками"
+    RedrawTheme()
 }
 
 PlaySelected(*) {
@@ -845,6 +893,9 @@ OnWindowSize(window, minMax, width, height) {
     }
     lift := height - 660
     right := width - 1052
+    delayLink.Move(830 + right)
+    for divider in separators
+        divider.Move(, , 802 + right)
     sidebar.Move(, , , height)
     updateBtn.Move(, 568 + lift)
     updateStatus.Move(, 615 + lift)
@@ -899,25 +950,27 @@ ApplyTheme() {
     global palette
     dark := prefs.Theme = "dark"
     palette := dark
-        ? {Root: "191F28", Sidebar: "131820", Input: "111620", Text: "F2F5FA", Muted: "A9B6C7",
-            Button: "232C39", Border: "344255", Selected: "223C59", Primary: "1D56A3", Disabled: "7F8DA0"}
+        ? {Root: "151B27", Sidebar: "0D121C", Input: "0F1520", Text: "F4F7FF", Muted: "ADBBD1",
+            Button: "202B3E", Border: "32415A", Selected: "203F65", Primary: "225CC5", Accent: "70C5FF", Disabled: "7F8DA0"}
         : {Root: "EDF2F8", Sidebar: "E0E8F3", Input: "FFFFFF", Text: "172D46", Muted: "47617A",
-            Button: "F9FBFF", Border: "B3C3D7", Selected: "CCDFF6", Primary: "285BA8", Disabled: "6F8097"}
+            Button: "F9FBFF", Border: "B3C3D7", Selected: "CCDFF6", Primary: "285BA8", Accent: "2257AF", Disabled: "6F8097"}
     app.BackColor := palette.Root
+    for divider in separators
+        divider.Opt("+Background" . palette.Border)
     sidebar.Opt("+Background" . palette.Sidebar)
     for label in mainLabels
         SetLabelTheme(label, palette.Text, palette.Root)
     for label in mutedLabels
         SetLabelTheme(label, palette.Muted, palette.Root)
-    SetLabelTheme(brand, palette.Text, palette.Sidebar)
+    SetLabelTheme(brand, palette.Accent, palette.Sidebar)
     for label in [sideVersion, updateStatus]
         SetLabelTheme(label, palette.Muted, palette.Sidebar)
 
-    for control in [sceneList, nameEdit] {
+    for control in [delayInput, sceneList, nameEdit] {
         control.Opt("+Background" . palette.Input)
         control.SetFont("c" . palette.Text)
     }
-    for control in [sceneList, nameEdit, bodyEdit, fromPause, autoUpdates]
+    for control in [delayInput, sceneList, nameEdit, bodyEdit, fromPause, autoUpdates]
         try DllCall("UxTheme\SetWindowTheme", "Ptr", control.Hwnd, "WStr", dark ? "DarkMode_Explorer" : "Explorer",
             "Ptr", 0, "Int")
     for control in [fromPause, autoUpdates]
@@ -992,7 +1045,7 @@ DrawStyledButton(wParam, data, *) {
     fill := primary ? palette.Primary : ((active || pressed) ? palette.Selected : palette.Button)
     ink := disabled ? palette.Disabled : (primary ? "FFFFFF" : palette.Text)
     fillBrush := DllCall("Gdi32\CreateSolidBrush", "UInt", Rgb(fill), "Ptr")
-    edgeBrush := DllCall("Gdi32\CreateSolidBrush", "UInt", Rgb(palette.Border), "Ptr")
+    edgeBrush := DllCall("Gdi32\CreateSolidBrush", "UInt", Rgb(active ? palette.Accent : palette.Border), "Ptr")
     try {
         DllCall("FillRect", "Ptr", hdc, "Ptr", rect, "Ptr", fillBrush)
         DllCall("FrameRect", "Ptr", hdc, "Ptr", rect, "Ptr", edgeBrush)
@@ -1041,7 +1094,7 @@ UpdateList() {
     }
     folder := folders[currentFolder]
     folderBtn.Text := (StrLen(folder.Name) > 20 ? SubStr(folder.Name, 1, 19) . "…" : folder.Name) . "   ..."
-    libraryTitle.Text := "Папка" . (folder.Key != "" ? "   ·   " . KeyLabel(folder.Key) : "")
+    libraryTitle.Text := "В папке  ·  " . visibleScenes.Length . (folder.Key != "" ? "   ·   " . KeyLabel(folder.Key) : "")
 }
 
 LoadEditor(index) {
@@ -1104,7 +1157,7 @@ UpdateButtons() {
 
 SetIdleStatus() {
     status.Text := visibleScenes.Length
-        ? "Режим меню Esc и интервал можно изменить в разделе «Параметры»."
+        ? "Чтобы изменить паузу между строками, нажмите «Интервал» вверху."
         : "Список пуст. Введите название и строки отыгровки, затем нажмите «Сохранить»."
 }
 
@@ -1276,12 +1329,16 @@ ConvertLegacyScene(body, leaveLast) {
 
 LoadPreferences() {
     if !FileExist(prefsFile)
-        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1, Delay: 2, AutoUpdate: 1, Theme: "dark"}
+        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1, Delay: 1500, AutoUpdate: 1, Theme: "dark"}
     fields := StrSplit(RTrim(FileRead(prefsFile, "UTF-8"), "`r`n"), "`t")
     if (fields.Length < 4 || fields.Length > 7) || !(fields[4] = "0" || fields[4] = "1")
         throw Error("Повреждён файл настроек.")
-    delay := fields.Length >= 5 ? Integer(fields[5]) : 2
-    if delay < 1 || delay > intervals.Length
+    raw := fields.Length >= 5 ? fields[5] : "2"
+    if RegExMatch(raw, "^([0-9]{1,7})ms$", &match) && Integer(match[1]) <= 3600000
+        delay := Integer(match[1])
+    else if raw ~= "^[123]$"
+        delay := intervals[Integer(raw)]  ; legacy preset number
+    else
         throw Error("Недопустимый интервал отправки.")
     autoUpdate := fields.Length >= 6 ? Integer(fields[6]) : 1
     if autoUpdate != 0 && autoUpdate != 1
@@ -1294,7 +1351,7 @@ LoadPreferences() {
 }
 
 CommitPreferences(settings) {
-    WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . settings.FromPause . "`t" . settings.Delay
+    WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . settings.FromPause . "`t" . settings.Delay . "ms"
         . "`t" . settings.AutoUpdate . "`t" . settings.Theme . "`n")
 }
 
@@ -1404,7 +1461,7 @@ PlayScene(body) {
         return
     }
 
-    interval := intervals[prefs.Delay]
+    interval := prefs.Delay
     chatOpen := false
     sent := 0
     playing := true
