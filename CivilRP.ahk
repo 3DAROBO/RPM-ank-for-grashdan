@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.5.3"
+appVersion := "4.5.4"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 iconPath := A_IsCompiled ? A_ScriptFullPath : A_ScriptDir . "\CivilRP.ico"
@@ -250,6 +250,8 @@ RedrawTheme()
 ShowFolder(scenes.Length ? scenes[1].Folder : 1)
 SetIdleStatus()
 OnExit(RemoveUnusedUpdate)
+if A_IsCompiled
+    SetTimer(RefreshShellIcon, -600)
 if updateBoot.Helper {
     if !updateBoot.SkipCheck
         try FileAppend("ready", UpdateReadyPath(A_ScriptFullPath, updateBoot.Helper))
@@ -272,6 +274,26 @@ NumpadEnter::ApplyDelayInput()
 ~*$NumpadEnter Up::FinishManual("sent")
 ~*$Esc Up::FinishManual("cancelled")
 #HotIf
+
+RefreshShellIcon() {
+    ; Notify Explorer only for this copy and its desktop shortcut. Do not edit
+    ; shortcuts or reset the system icon cache.
+    NotifyItem(A_ScriptFullPath)
+    link := A_Desktop . "\CivilRP.lnk"
+    if FileExist(link) {
+        try {
+            FileGetShortcut(link, &target)
+            if target = A_ScriptFullPath
+                NotifyItem(link)
+        }
+    }
+
+    NotifyItem(path) {
+        ; SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT
+        try DllCall("Shell32\SHChangeNotify", "Int", 0x2000, "UInt", 0x2005,
+            "WStr", path, "Ptr", 0)
+    }
+}
 
 UpdateAction(*) {
     if updateReleaseUrl != "" {
