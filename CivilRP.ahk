@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.5.1"
+appVersion := "4.5.2"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 updateBoot := ReadUpdateBoot()
@@ -77,12 +77,12 @@ updateStatus := app.AddText("x14 y326 w150 h72", "")
 app.SetFont("s10 norm", "Segoe UI")
 quickTheme := AddStyledButton("x8 y405 w50 h34", "Сменить тему", "", "sun")
 quickUpdate := AddStyledButton("x63 y405 w50 h34", "Проверить обновления", "", "refresh")
-quickHide := AddStyledButton("x118 y405 w50 h34", "Свернуть в трей", "", "hide")
+quickMinimize := AddStyledButton("x118 y405 w50 h34", "Свернуть на панель задач", "", "hide")
 quickTheme.OnEvent("Click", ToggleTheme)
 quickUpdate.OnEvent("Click", UpdateAction)
-quickHide.OnEvent("Click", HideToTray)
+quickMinimize.OnEvent("Click", MinimizeEditor)
 aboutNav := AddStyledButton("x8 y444 w160 h36", "Информация", "about", "info")
-for item in [quickTheme, quickUpdate, quickHide, aboutNav, updateStatus]
+for item in [quickTheme, quickUpdate, quickMinimize, aboutNav, updateStatus]
     Anchor(item, 0, 1)
 Frame(184, 8, 648, 472, 0, 0, 1, 1)
 app.SetFont("s11 w600", "Segoe UI")
@@ -189,7 +189,7 @@ app.SetFont("s17 w650", "Segoe UI")
 aboutHeading := app.AddText("x210 y145 w596 h40 Center", "CivilRP v" . appVersion)
 app.SetFont("s10 norm", "Segoe UI")
 aboutText := app.AddText("x210 y206 w596 h62 Center",
-    "Редактор отыгровок для Minecraft Java Edition.`nКрестик сворачивает программу в трей.")
+    "Редактор отыгровок для Minecraft Java Edition.`nМинус — на панель задач, крестик — в трей.")
 aboutLink := AddStyledButton("x403 y282 w210 h36", "Открыть GitHub")
 for item in [aboutHeading, aboutText, aboutLink]
     Anchor(item, 0.5, 0.5)
@@ -238,7 +238,9 @@ A_TrayMenu.Default := "Открыть меню"
 ApplyTheme()
 ShowSection("scenes")
 RegisterBindings()
-app.Show("w840 h490" . (updateBoot.Hidden ? " Hide" : ""))
+app.Show("w840 h490" . (updateBoot.Hidden ? " Hide" : (updateBoot.Minimized ? " NA" : "")))
+if updateBoot.Minimized
+    MinimizeEditor()
 RedrawTheme()
 ShowFolder(scenes.Length ? scenes[1].Folder : 1)
 SetIdleStatus()
@@ -483,7 +485,8 @@ InstallWhenIdle() {
 
     SetTimer(InstallWhenIdle, 0)
     try {
-        mode := WinActive("ahk_id " . app.Hwnd) ? "show" : "hide"
+        mode := !DllCall("IsWindowVisible", "Ptr", app.Hwnd) ? "hide"
+            : (WinActive(app.Hwnd) && !DllCall("IsIconic", "Ptr", app.Hwnd) ? "show" : "min")
         Run(QuotedPath(stagedUpdate) . " --civilrp-apply " . ProcessExist() . " " . mode)
         stagedUpdate := ""
         ExitApp()
@@ -504,12 +507,13 @@ QuotedPath(path) {
 }
 
 ReadUpdateBoot() {
-    boot := {Helper: 0, Parent: 0, Hidden: false, SkipCheck: false}
+    boot := {Helper: 0, Parent: 0, Hidden: false, Minimized: false, SkipCheck: false}
     if A_Args.Length = 4 && (A_Args[1] = "--civilrp-finish" || A_Args[1] = "--civilrp-skip-update")
         && A_Args[2] ~= "^[1-9][0-9]{0,9}$" && A_Args[3] ~= "^[1-9][0-9]{0,9}$" {
         boot.Helper := Integer(A_Args[2])
         boot.Parent := Integer(A_Args[3])
         boot.Hidden := A_Args[4] = "hide"
+        boot.Minimized := A_Args[4] = "min"
         boot.SkipCheck := A_Args[1] = "--civilrp-skip-update"
     }
     return boot
@@ -528,7 +532,7 @@ CleanUpdateStage() {
 
 ApplyStagedUpdate() {
     if A_Args.Length != 3 || !(A_Args[2] ~= "^[1-9][0-9]{0,9}$")
-        || !(A_Args[3] = "show" || A_Args[3] = "hide")
+        || !(A_Args[3] = "show" || A_Args[3] = "hide" || A_Args[3] = "min")
         || !RegExMatch(A_ScriptFullPath, "i)^(.*\.exe)\.update-([1-9][0-9]{0,9})\.exe$", &name)
         || name[2] != A_Args[2]
         ExitApp(1)
@@ -930,6 +934,12 @@ ShowMenu(*) {
     RedrawTheme()
 }
 
+MinimizeEditor(*) {
+    ; A game hotkey should never bring a tray-hidden editor back to the taskbar.
+    if DllCall("IsWindowVisible", "Ptr", app.Hwnd) && !DllCall("IsIconic", "Ptr", app.Hwnd)
+        DllCall("ShowWindow", "Ptr", app.Hwnd, "Int", 7)  ; SW_SHOWMINNOACTIVE
+}
+
 HideToTray(*) {
     app.Hide()
     return true
@@ -962,10 +972,8 @@ FocusDelay(*) {
 }
 
 OnWindowSize(window, minMax, width, height) {
-    if minMax = -1 {
-        window.Hide()
+    if minMax = -1
         return
-    }
     dx := width - 840
     dy := height - 490
     for a in anchors
@@ -1578,7 +1586,7 @@ PlayScene(body) {
     stopRequested := false
     UpdateButtons()
     try {
-        app.Hide()
+        MinimizeEditor()
         WinActivate("ahk_id " . hwnd)
         if !WinWaitActive("ahk_id " . hwnd, , 2)
             throw Error("Не удалось переключиться в Minecraft.")
@@ -1887,7 +1895,7 @@ OpenQuick(i, *) {
     panel.SetFont("s9 c" . palette.Muted)
     hint := panel.AddText("xm y+12 w328 h22", "")
     Critical("On")
-    app.Hide()
+    MinimizeEditor()
     quick := {Panel: panel, Ids: ids, Rows: rows, Hint: hint, Pos: 1, Start: 1, Game: hwnd, Misses: 0}
     DrawQuick()
     try {
