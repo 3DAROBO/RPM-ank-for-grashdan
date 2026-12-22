@@ -5,9 +5,12 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.5.2"
+appVersion := "4.5.3"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
+iconPath := A_IsCompiled ? A_ScriptFullPath : A_ScriptDir . "\CivilRP.ico"
+if FileExist(iconPath)
+    TraySetIcon(iconPath, 1, true)
 updateBoot := ReadUpdateBoot()
 releaseRepo := "3DAROBO/RPM-ank-for-grashdan"
 updateTrayLabel := "Проверить обновления"
@@ -62,9 +65,11 @@ edges := []
 sidebar := app.AddText("x0 y0 w176 h490")
 Anchor(sidebar, 0, 0, 0, 1)
 app.SetFont("s14 w650", "Segoe UI")
-brand := app.AddText("x14 y12 w95 h30", "CivilRP")
+if FileExist(iconPath)
+    app.AddPicture("x10 y14 w24 h24 Icon1", iconPath)
+brand := app.AddText("x39 y12 w76 h30", "CivilRP")
 app.SetFont("s9 norm", "Segoe UI")
-sideVersion := app.AddText("x108 y19 w60 h21 Right", "v" . appVersion)
+sideVersion := app.AddText("x116 y19 w52 h21 Right", "v" . appVersion)
 app.SetFont("s10 norm", "Segoe UI")
 scenesNav := AddStyledButton("x8 y52 w160 h36", "Отыгровки", "scenes", "home")
 settingsBtn := AddStyledButton("x8 y93 w160 h36", "Бинды", "", "keys")

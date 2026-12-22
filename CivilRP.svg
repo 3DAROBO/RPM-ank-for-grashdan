@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32">
+  <title>CivilRP</title>
+  <defs>
+    <linearGradient id="depth" x2="0.8" y2="1">
+      <stop stop-color="#148edc"/><stop offset="1" stop-color="#1547af"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0.22" y1="0" x2="0.56" y2="1">
+      <stop stop-color="#80faff"/><stop offset="0.5" stop-color="#49d8ff"/><stop offset="1" stop-color="#2aa3ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#depth)" d="M6 3H26Q32 3 32 9V21Q32 27 26 27H15L7.2 31.7Q6 32.4 6 31V27Q0 27 0 21V9Q0 3 6 3Z"/>
+  <path fill="url(#sky)" d="M6 1H26Q32 1 32 7V19Q32 25 26 25H15L7.2 29.7Q6 30.4 6 29V25Q0 25 0 19V7Q0 1 6 1Z"/>
+  <path fill="#dcffff" opacity=".7" d="M0 8V7Q0 1 6 1H26Q32 1 32 7V8Q32 2 26 2H6Q0 2 0 8Z"/>
+  <path fill="#09213d" fill-rule="evenodd" d="M4 6H13L15 8V14L13 16L16 20H11.4L8.7 16H8V20H4ZM8 9.5V12.5H11.3V9.5ZM17 6H26L28 8V14L26 16H21V20H17ZM21 9.5V12.5H24.3V9.5Z"/>
+</svg>
