@@ -5,7 +5,7 @@ Persistent()
 SetKeyDelay(25, 30)
 SetWinDelay(50)
 
-appVersion := "4.5.4"
+appVersion := "4.6.0"
 if A_IsCompiled && A_Args.Length && A_Args[1] = "--civilrp-apply"
     ApplyStagedUpdate()
 iconPath := A_IsCompiled ? A_ScriptFullPath : A_ScriptDir . "\CivilRP.ico"
@@ -165,9 +165,9 @@ delayInput.OnEvent("Change", DelayEdited)
 app.SetFont("s10 norm", "Segoe UI")
 applyDelay := AddStyledButton("x208 y272 w282 h35", "Применить", "primary", "save")
 applyDelay.OnEvent("Click", ApplyDelayInput)
-fromPause := app.AddCheckbox("x526 y91 w282 h26 Checked" . prefs.FromPause, "Закрывать меню Esc")
+autoPauseBox := app.AddCheckbox("x526 y91 w282 h26 Checked" . prefs.AutoPause, "Распознавать меню Esc")
 app.SetFont("s9 norm", "Segoe UI")
-pauseNote := app.AddText("x526 y120 w282 h38", "Отключите, если запускаете отыгровку прямо из игры.")
+pauseNote := app.AddText("x526 y120 w282 h38", PauseHint())
 app.SetFont("s10 norm", "Segoe UI")
 themeBtn := AddStyledButton("x526 y196 w282 h32", "", "", "sun")
 settingsKeys := AddStyledButton("x526 y236 w282 h32", "Настроить бинды", "", "keys")
@@ -183,7 +183,7 @@ updateBtn := AddStyledButton("x574 y359 w232 h36", "Проверить обно�
 releaseBtn := AddStyledButton("x574 y403 w232 h36", "Открыть GitHub")
 releaseBtn.OnEvent("Click", (*) => Run("https://github.com/" . releaseRepo))
 optionItems := [delayInput, secondsLabel, applyDelay, delayNote, pauseTitle, pauseNote, themeLabel,
-    themeBtn, settingsKeys, backBtn, playOptionsLabel, intervalLabel, fromPause, updatesLabel,
+    themeBtn, settingsKeys, backBtn, playOptionsLabel, intervalLabel, autoPauseBox, updatesLabel,
     autoUpdates, versionNote, updateBtn, releaseBtn, intervalButtons*]
 for item in optionItems
     Anchor(item, 0.5, 0.5)
@@ -218,7 +218,7 @@ sceneList.OnEvent("Change", OnSelect)
 nameEdit.OnEvent("Change", (*) => UpdateButtons())
 markBtn.OnEvent("Click", ToggleManualLine)
 sceneKey.OnEvent("Click", (*) => CaptureKey(app, SetSceneKey, true))
-fromPause.OnEvent("Click", SavePlaybackPreference.Bind("FromPause"))
+autoPauseBox.OnEvent("Click", SavePlaybackPreference.Bind("AutoPause"))
 settingsBtn.OnEvent("Click", ShowSettings)
 updateBtn.OnEvent("Click", UpdateAction)
 autoUpdates.OnEvent("Click", ToggleAutoUpdate)
@@ -879,6 +879,11 @@ CloseSettings(dialog) {
     settingsOpen := false
 }
 
+PauseHint() {
+    return prefs.AutoPause ? "Esc нажимается только при обнаружении меню паузы."
+        : "Проверка отключена. Перед запуском вернитесь в игру вручную."
+}
+
 SavePlaybackPreference(field, control, *) {
     global prefs
     updated := prefs.Clone()
@@ -886,9 +891,11 @@ SavePlaybackPreference(field, control, *) {
     try {
         CommitPreferences(updated)
         prefs := updated
+        pauseNote.Text := PauseHint()
+        SetIdleStatus()
     } catch Error as err {
         control.Value := prefs.%field%
-        status.Text := "Не удалось сохранить настройку. " . err.Message
+        pauseNote.Text := "Не удалось сохранить настройку. " . err.Message
     }
 }
 
@@ -1064,10 +1071,10 @@ ApplyTheme() {
         control.Opt("+Background" . palette.Input)
         control.SetFont("c" . palette.Text)
     }
-    for control in [delayInput, sceneList, nameEdit, bodyEdit, fromPause, autoUpdates]
+    for control in [delayInput, sceneList, nameEdit, bodyEdit, autoPauseBox, autoUpdates]
         try DllCall("UxTheme\SetWindowTheme", "Ptr", control.Hwnd, "WStr", dark ? "DarkMode_Explorer" : "Explorer",
             "Ptr", 0, "Int")
-    for control in [fromPause, autoUpdates]
+    for control in [autoPauseBox, autoUpdates]
         control.SetFont("c" . palette.Text)
 
     colour := Rgb(palette.Text)
@@ -1302,7 +1309,7 @@ UpdateButtons() {
 
 SetIdleStatus() {
     status.Text := visibleScenes.Length
-        ? "Чтобы изменить паузу между строками, нажмите «Интервал» слева."
+        ? (prefs.AutoPause ? "Меню Esc определяется автоматически перед запуском." : "Распознавание меню Esc выключено. Запускайте отыгровку из игры.")
         : "Список пуст. Введите название и строки отыгровки, затем нажмите «Сохранить»."
 }
 
@@ -1474,9 +1481,9 @@ ConvertLegacyScene(body, leaveLast) {
 
 LoadPreferences() {
     if !FileExist(prefsFile)
-        return {Menu: "F8", Play: "F10", Stop: "F9", FromPause: 1, Delay: 1500, AutoUpdate: 1, Theme: "dark"}
+        return {Menu: "F8", Play: "F10", Stop: "F9", AutoPause: 1, Delay: 1500, AutoUpdate: 1, Theme: "dark"}
     fields := StrSplit(RTrim(FileRead(prefsFile, "UTF-8"), "`r`n"), "`t")
-    if (fields.Length < 4 || fields.Length > 7) || !(fields[4] = "0" || fields[4] = "1")
+    if (fields.Length < 4 || fields.Length > 7) || !(fields[4] ~= "^(0|1|auto|off)$")
         throw Error("Повреждён файл настроек.")
     raw := fields.Length >= 5 ? fields[5] : "2"
     if RegExMatch(raw, "^([0-9]{1,7})ms$", &match) && Integer(match[1]) <= 3600000
@@ -1491,12 +1498,13 @@ LoadPreferences() {
     theme := fields.Length = 7 ? fields[7] : "dark"
     if theme != "dark" && theme != "light"
         throw Error("Недопустимая тема оформления.")
-    return {Menu: fields[1], Play: fields[2], Stop: fields[3], FromPause: Integer(fields[4]),
+    ; Both old manual states (0/1) upgrade to detection. Explicit opt-out is "off".
+    return {Menu: fields[1], Play: fields[2], Stop: fields[3], AutoPause: (fields[4] != "off"),
         Delay: delay, AutoUpdate: autoUpdate, Theme: theme}
 }
 
 CommitPreferences(settings) {
-    WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . settings.FromPause . "`t" . settings.Delay . "ms"
+    WriteData(prefsFile, settings.Menu . "`t" . settings.Play . "`t" . settings.Stop . "`t" . (settings.AutoPause ? "auto" : "off") . "`t" . settings.Delay . "ms"
         . "`t" . settings.AutoUpdate . "`t" . settings.Theme . "`n")
 }
 
@@ -1582,6 +1590,174 @@ ChatLines(body) {
     return lines
 }
 
+; GLFW hides the system cursor during normal play. A visible cursor can mean
+; chat, inventory, settings or pause, so never use visibility alone to send Esc.
+GameCursorVisible() {
+    info := Buffer(16 + A_PtrSize, 0)
+    NumPut("UInt", info.Size, info)
+    if !DllCall("GetCursorInfo", "Ptr", info)
+        throw Error("Не удалось проверить курсор Minecraft.")
+    return (NumGet(info, 4, "UInt") & 1) && NumGet(info, 8, "Ptr")
+}
+
+PrepareGame(hwnd) {
+    WaitForGame(hwnd, 250)
+    if !prefs.AutoPause
+        return
+    ; Look for two consecutive matching frames after the game regains focus.
+    previous := ""
+    Loop 4 {
+        paused := PauseMenuVisible(hwnd)
+        CheckGame(hwnd)
+        state := paused ? "pause" : (GameCursorVisible() ? "other" : "game")
+        if state = previous {
+            if state = "game"
+                return
+            if state = "pause" {
+                SendEvent("{Esc}")
+                WaitForGame(hwnd, 200)
+                ; Wait for mouse capture and a frame without the buttons. No second Esc.
+                Loop 14 {
+                    if !GameCursorVisible() && !PauseMenuVisible(hwnd)
+                        return
+                    WaitForGame(hwnd, 75)
+                }
+                throw Error("Меню не закрылось. Вернитесь в игру и повторите запуск.")
+            }
+        }
+        previous := state
+        WaitForGame(hwnd, 65)
+    }
+    throw Error("Закройте чат или другое меню Minecraft и повторите запуск.")
+}
+
+PauseMenuVisible(hwnd) {
+    CheckGame(hwnd)
+    WinGetClientPos(&x, &y, &w, &h, hwnd)
+    ; Work only on the part of the active game containing the pause buttons.
+    ; The scratch bitmap never leaves memory.
+    maxScale := Min(Ceil(w / 300), Ceil(h / 220), 16)
+    if w < 220 || h < 170 || maxScale < 1
+        return false
+    half := Min(w // 2, maxScale * 107)
+    top := h // 8
+    width := 2 * half
+    height := h - top
+    bits := 0, dc := 0, bitmap := 0, previous := 0
+    screen := DllCall("GetDC", "Ptr", 0, "Ptr")
+    if !screen
+        throw Error("Не удалось проверить окно Minecraft.")
+    try {
+        dc := DllCall("Gdi32\CreateCompatibleDC", "Ptr", screen, "Ptr")
+        header := Buffer(40, 0)
+        NumPut("UInt", 40, "Int", width, "Int", -height, "UShort", 1, "UShort", 32, header)
+        bitmap := DllCall("Gdi32\CreateDIBSection", "Ptr", screen, "Ptr", header, "UInt", 0,
+            "Ptr*", &bits, "Ptr", 0, "UInt", 0, "Ptr")
+        if !dc || !bitmap || !bits
+            throw Error("Не удалось проверить окно Minecraft.")
+        previous := DllCall("Gdi32\SelectObject", "Ptr", dc, "Ptr", bitmap, "Ptr")
+        if !previous || !DllCall("Gdi32\BitBlt", "Ptr", dc, "Int", 0, "Int", 0,
+            "Int", width, "Int", height, "Ptr", screen, "Int", x + w // 2 - half,
+            "Int", y + top, "UInt", 0x00CC0020)
+            throw Error("Не удалось проверить окно Minecraft.")
+        DllCall("Gdi32\GdiFlush")
+        CheckGame(hwnd)
+        return MatchPauseLayout(bits, width, height, maxScale)
+    } finally {
+        if previous
+            DllCall("Gdi32\SelectObject", "Ptr", dc, "Ptr", previous)
+        if bitmap
+            DllCall("Gdi32\DeleteObject", "Ptr", bitmap)
+        if dc
+            DllCall("Gdi32\DeleteDC", "Ptr", dc)
+        DllCall("ReleaseDC", "Ptr", 0, "Ptr", screen)
+    }
+}
+
+; The Java pause screen has a wide return button, pairs of narrower
+; buttons spaced 24 GUI units apart, then a wide disconnect button.
+; Sample the outlines and bevels, independently of language and text.
+MatchPauseLayout(bits, width, height, maxScale) {
+    center := width // 2
+    Loop maxScale {
+        s := A_Index
+        if 105 * s > center || 91 * s > height
+            break
+        stride := width * 4
+        step := stride * s
+        start := bits + (s // 2) * stride + center * 4
+        limit := Min(height // 2, height - 91 * s)
+        Loop limit {
+            row := start + (A_Index - 1) * stride
+            if !ButtonEdge(row - 84 * s * 4, step)
+                continue
+            if !WideButton(row, step, s)
+                continue
+            pairs := 0
+            Loop 4 {
+                nextRow := row + A_Index * 24 * step
+                if nextRow + 19 * step >= bits + height * stride
+                    break
+                if !SplitButtons(nextRow, step, s) {
+                    if pairs >= 2 && WideButton(nextRow, step, s)
+                        return true
+                    break
+                }
+                pairs += 1
+            }
+        }
+    }
+    return false
+}
+
+PixelLevel(addr) {
+    rgb := NumGet(addr, 0, "UInt")
+    return ((rgb & 255) + ((rgb >> 8) & 255) * 2 + ((rgb >> 16) & 255)) >> 2
+}
+
+ButtonEdge(addr, step) {
+    top := PixelLevel(addr)
+    bottom := PixelLevel(addr + 19 * step)
+    if Abs(top - bottom) > 40
+        return false
+    upper := PixelLevel(addr + 3 * step)
+    lower := PixelLevel(addr + 16 * step)
+    ; RPM has a light grey outline on charcoal buttons. Vanilla uses a
+    ; black outline, or a white outline on the hovered button.
+    a := upper - top
+    b := lower - bottom
+    return Abs(upper - lower) < 65 && ((a >= 18 && b >= 18) || (a <= -8 && b <= -8))
+}
+
+WideButton(row, step, s) {
+    for x in [-91, -55, -22, 0, 22, 55, 91]
+        if !ButtonEdge(row + x * s * 4, step)
+            return false
+    return true
+}
+
+SplitButtons(row, step, s) {
+    for x in [-90, -62, -17, 17, 62, 90]
+        if !ButtonEdge(row + x * s * 4, step)
+            return false
+    ; A narrow central gap has two inner vertical borders. Check for both
+    ; to distinguish two buttons from a stack of full-width menu rows.
+    for offset in [0, -(s // 2), -1, 1] {
+        for gap in [4, 2] {
+            mid := row + 4 * offset + 4 * step
+            edge := 4 * (gap * s + s // 2)
+            if ButtonSide(mid - edge - 4, -12 * s) && ButtonSide(mid + edge, 12 * s)
+                return true
+        }
+    }
+    return false
+}
+
+ButtonSide(p, inward) {
+    border := PixelLevel(p)
+    return Abs(border - PixelLevel(p + inward)) >= 8
+}
+
 PlayScene(body) {
     global playing, stopRequested, gameWindow, manualWindow, manualResult
     if playing || settingsOpen || captureOpen
@@ -1617,11 +1793,7 @@ PlayScene(body) {
         WinActivate("ahk_id " . hwnd)
         if !WinWaitActive("ahk_id " . hwnd, , 2)
             throw Error("Не удалось переключиться в Minecraft.")
-        WaitForGame(hwnd, 250)
-        if fromPause.Value {
-            SendEvent("{Esc}")
-            WaitForGame(hwnd, 300)
-        }
+        PrepareGame(hwnd)
         for index, line in lines {
             CheckGame(hwnd)
             SendEvent("{sc014}")
